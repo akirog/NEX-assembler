@@ -22,9 +22,12 @@ pub enum TokenKind {
     SlashAssign,
     CaretAssign,
     PercentAssign,
+    PipeAssign,
     Ampersand,
     LogicalAnd,
     Pipe,
+    LeftShift,
+    RightShift,
     LogicalOr,
     LessThan,
     LessThanOrEqual,
@@ -214,6 +217,9 @@ impl<'a> Lexer<'a> {
                 if self.peek(0) == '=' {
                     self.next_char();
                     Ok(Some(Token { span: start_span.extend(self.get_curr_span()), kind: TokenKind::LessThanOrEqual }))
+                } else if self.peek(0) == '<' {
+                    self.next_char();
+                    Ok(Some(Token { span: start_span.extend(self.get_curr_span()), kind: TokenKind::LeftShift }))
                 } else {
                     Ok(Some(Token { span: start_span, kind: TokenKind::LessThan }))
                 }
@@ -222,7 +228,10 @@ impl<'a> Lexer<'a> {
                 if self.peek(0) == '=' {
                     self.next_char();
                     Ok(Some(Token { span: start_span.extend(self.get_curr_span()), kind: TokenKind::GreaterThanOrEqual }))
-                } else{
+                } else if self.peek(0) == '>' {
+                    self.next_char();
+                    Ok(Some(Token { span: start_span.extend(self.get_curr_span()), kind: TokenKind::RightShift }))
+                } else {
                     Ok(Some(Token { span: start_span, kind: TokenKind::GreaterThan }))
                 }
             },
@@ -343,6 +352,9 @@ impl<'a> Lexer<'a> {
                 if self.peek(0) == '|' {
                     self.next_char();
                     Ok(Some(Token { span: start_span.extend(self.get_curr_span()), kind: TokenKind::LogicalOr}))
+                } else if self.peek(0) == '=' {
+                    self.next_char();
+                    Ok(Some(Token { span: start_span.extend(self.get_curr_span()), kind: TokenKind::PipeAssign}))
                 } else {
                     Ok(Some(Token { span: start_span, kind: TokenKind::Pipe}))
                 }

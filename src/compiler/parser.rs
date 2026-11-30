@@ -323,6 +323,9 @@ impl Parser {
             TokenKind::CaretAssign => {
                 assign_op = Some(Operation::Xor);
             },
+            TokenKind::PipeAssign => {
+                assign_op = Some(Operation::Or);
+            },
 
             _ => {
                 return Ok(AstStmt::new(
@@ -505,7 +508,13 @@ impl Parser {
                 },
                 TokenKind::LogicalOr => {
                     Operation::LogicalOr
-                }
+                },
+                TokenKind::LeftShift => {
+                    Operation::SHL
+                },
+                TokenKind::RightShift => {
+                    Operation::SHR
+                },
                 _ => { break; }
             };
 
