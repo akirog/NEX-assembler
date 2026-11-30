@@ -1,25 +1,16 @@
 // Kernel / os of the system
 #baseaddr 0x20000
-
 #include <stdlib.nex>
 
-char shell_name[24] = "shell";
 
-
-int main() {
-    // Set interrupt handler to int_handler
-    asm (
-        "mov r1, __int_entry"
-        "setvec r1 ; Set interrupt handler"
-    );
-
+fn main() {
     // Start the shell, that hands off the execution and the kernel doesnt come back to main after that.
     start_shell();
 
     return 0;
 }
 
-
+/*
 asm (
     "__int_entry:"
     "mov k0, _start"
@@ -94,121 +85,27 @@ asm (
     "load r31, [k0 - 116]"
     "iret"
 );
+*/
 
 
-int int_handler(int int_code) {
-    if (int_code == 0x80) {
-        // Syscalls
-        asm (
-            "mov a0, a1" // Move arg 1 back to a0
-            "mov a1, a2" // Move arg 2 back to a1
-        );
-        handle_syscall();
-    } else if (int_code == 0x01) {
-        // Key pressed
-        // asm (
-        //     "io a0, zero, zero, keyboard"
-        // );
-        // handle_key_int(); 
-    } else {
-        asm (
-            "mov at, 3"
-            "io zero, at, zero, halt"
-        );
-    }
+fn start_shell() {
+    let current_entry_name: [char; 24];
 
+    for let index = 0; index < 5; index += 1 {
+        let entry_address: u32 = FILETABLE_FIRST_ENTRY_ADDRESS + (index * FILETABLE_ENTRY_SIZE);
+        load_storage(entry_address, current_entry_name, FILETABLE_ENTRY_NAME_SIZE);
 
-    return;
-}
-
-
-
-void handle_syscall(int syscall_num, int arg) {
-
-    if (syscall_num == 59) {
-        // Execute file with filename *arg
-        syscall_exec((char*)arg);
-    } else if (syscall_num == 60) {
-        // Exit syscall
-        syscall_exit();
-    }
-
-
-    return;
-}
-
-
-void syscall_exec(char *filename) {
-    char curr_entry_name[FILETABLE_ENTRY_NAME_SIZE];
-
-    int str_len = 0;
-    while (str_len < 24) {
-        if (filename[str_len] == (char)0) {
-            break;
-        }
-        str_len += 1;
-    }
-
-    for (int i = 0; i < 10; i += 1) {
-        int entry_address = FILETABLE_FIRST_ENTRY_ADDRESS + (i*FILETABLE_ENTRY_SIZE);
-        load_storage(entry_address, curr_entry_name, FILETABLE_ENTRY_NAME_SIZE);
-
-        if (string_matches(curr_entry_name, filename, str_len)) {
-            int data_length;
-            load_storage(entry_address + FILETABLE_ENTRY_NAME_SIZE, &data_length, sizeof(data_length));
-
-            int data_address;
-            load_storage(entry_address + FILETABLE_ENTRY_NAME_SIZE + 4, &data_address, sizeof(data_address));
-
-            load_storage(data_address, 0x00, data_length);
-            
-            asm (
-                "mov at, 0x00"
-                "setra at"
-                "iret"
-            );
-        }
-    }
-
-    asm (
-        "mov at, 3"
-        "io zero, at, zero, halt"
-    );
-}
-
-
-void syscall_exit() {
-    // For now we will just start the shell again
-
-    syscall_exec(shell_name);
-}
-
-
-
-void handle_key_int(char pressed_char) {
-
-    return;
-}
-
-
-
-void start_shell() {
-    char curr_entry_name[FILETABLE_ENTRY_NAME_SIZE];
-
-    for (int i = 0; i < 5; i += 1) {
-        int entry_address = FILETABLE_FIRST_ENTRY_ADDRESS + (i*FILETABLE_ENTRY_SIZE);
-        load_storage(entry_address, curr_entry_name, FILETABLE_ENTRY_NAME_SIZE);
-
-        if (string_matches(curr_entry_name, shell_name, 5)) {
+        if string_matches(current_entry_name, shell_name, 5) {
             print_string("Found shell", 96*8, 11);
-            int data_length;
-            load_storage(entry_address + FILETABLE_ENTRY_NAME_SIZE, &data_length, sizeof(data_length));
 
-            int data_address;
-            load_storage(entry_address + FILETABLE_ENTRY_NAME_SIZE + 4, &data_address, sizeof(data_address));
+            let data_length: u32;
+            load_storage(entry_address + FILETABLE_ENTRY_NAME_SIZE, &data_length, 4);
 
-            load_storage(data_address, 0x00, data_length);
-            
+            let data_address: u32;
+            load_storage(entry_address + FILETABLE_ENTRY_NAME_SIZE + 4, &data_address, 4);
+
+            load_storage(data_address, 0x00 as *u32, data_length);
+
             asm (
                 "mov at, 0x00"
                 "jr at"
@@ -222,15 +119,19 @@ void start_shell() {
 }
 
 
-
-void print_string(char* string, char* location, int str_len) {
-    int idx = 0;
-    while (idx < str_len) {
-        location[idx] = string[idx];
-
-        idx += 1;
-
-    }
+fn load_storage(src: u32, dst: *u32, size: u32) {
+    __asm (
+        in(src, 1),
+        in(dst, 2),
+        in(size, 3),
+        "add t0, t1, t3",
+        "__start_storage_load_loop:"
+        "io, t4, t1, zero, rom",
+        "storeb [t2], t4",
+        "addi t4, t4, 1",
+        "addi t1, t1, 1",
+        "blt t1, t3, __start_storage_load_loop"
+    );
 
     return;
 }

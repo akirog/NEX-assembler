@@ -84,7 +84,7 @@ impl ErrorPrinter {
         }
 
         let file_entry = file_entry.expect(
-            &format!("Invalid error position: {}\nEntries checked: {:?}", err.span.start, self.file_entries)
+            &format!("{}", err.message)
         );
 
         let start_line = self.program_text[file_entry.character_pos..err.span.start]

@@ -93,7 +93,7 @@ fn main() -> std::process::ExitCode {
     let result = match args.command {
         Commands::Assemble(_args) => { Err("Assembler not Implemented".to_string()) },
         Commands::Compile(args) => { compile(&args) },
-        Commands::Build(_args) => { Err("Build not Implemented".to_string()) },
+        Commands::Build(args) => { build(&args) },
         Commands::Emu(args) => { emulate(&args) },
     };
 
@@ -113,6 +113,10 @@ fn main() -> std::process::ExitCode {
 
 fn compile(args: &CompileArgs) -> Result<(), String> {
     compiler::pipeline::compile_file(args.input_path.clone(), args.output_path.clone(), args.dump.clone())
+}
+
+fn build(args: &BuildArgs) -> Result<(), String> {
+    filesystem_builder::build()
 }
 
 fn emulate(args: &RunArgs) -> Result<(), String> {

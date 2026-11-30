@@ -78,10 +78,12 @@ impl<'chunks> PreProcessor {
 
                     replaces.push((name.to_string(), expression));
                 }
-                _ => return Err(CompilerError::new(
-                    Span::new(start_position - unreplaced_line.len(), start_position),
-                    "Unknown preprocessor directive"
-                )),
+                _ => {
+                    return Err(CompilerError::new(
+                        Span::new(start_position, start_position + unreplaced_line.len()),
+                        "Unknown preprocessor directive"
+                    ))
+                },
             };
 
 

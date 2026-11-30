@@ -9,13 +9,6 @@ path = "os/kernel/kernel.nex"
 
 [programs]
 shell = "os/kernel/shell.nex"
-snake = "programs/snake.nex"
-bmpviewer = "programs/bmp_viewer.nex"
-zelda = "programs/zelda.nex"
-gpu = "tests/gpu.nesm"
-comp-test = "tests/compiler.nex"
-paint = "programs/paint.nex"
-mine = "programs/minecraft.nex"
 
 
 [files]
