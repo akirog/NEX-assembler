@@ -115,7 +115,7 @@ fn compile(args: &CompileArgs) -> Result<(), String> {
     compiler::pipeline::compile_file(args.input_path.clone(), args.output_path.clone(), args.dump.clone())
 }
 
-fn build(args: &BuildArgs) -> Result<(), String> {
+fn build(_args: &BuildArgs) -> Result<(), String> {
     filesystem_builder::build()
 }
 

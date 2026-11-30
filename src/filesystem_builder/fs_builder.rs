@@ -1,7 +1,5 @@
 // This program will take some number of input files and create a binary file with the binaries and a file table
 
-use std::collections::HashMap;
-
 // It has 3 sections
 // KERNEL
 // Always stored at 0x00
@@ -48,7 +46,7 @@ impl FileSystemBuilder {
 
         let mut binary = Vec::new();
 
-        let kernel_binary = self.get_file_binary(&config.kernel.path.as_path())?;
+        let kernel_binary = self.get_file_binary(&config.kernel.path.as_path(), true)?;
         if kernel_binary.len() > FILE_TABLE_ADDRESS {
             return Err("Kernel binary is too large, no space for file headers".to_string());
         }
@@ -59,8 +57,8 @@ impl FileSystemBuilder {
 
         let mut address_insertions = Vec::new();
 
-        for (name, path) in &config.programs {
-            let file_binary = self.get_file_binary(path)?;
+        for (i, (name, path)) in config.programs.iter().chain(config.files.iter()).enumerate() {
+            let file_binary = self.get_file_binary(path, i < config.programs.len())?;
 
             let pre_size = binary.len();
             if name.as_bytes().len() > FILE_NAME_SIZE {
@@ -78,28 +76,37 @@ impl FileSystemBuilder {
 
 
         for (address_insertion, file_bin) in address_insertions {
-            let addr = &binary.len().to_le_bytes();
+            let addr = &(binary.len() as u32).to_le_bytes();
             binary[address_insertion..address_insertion + FILE_BIN_ADDR_SIZE].copy_from_slice(addr);
 
             binary.extend_from_slice(file_bin.as_slice());
         }
 
 
-
-        for (name, path) in &config.programs {
+        for (name, path) in config.programs.iter().chain(config.files.iter()) {
             println!("{} {}", name, path.display());
         }
+
+        let Some(project_root) = crate::config_loader::find_project_root() else {
+            return Err("Failed to find project root".to_string());
+        };
+
+        std::fs::write(project_root.join(config.paths.build.join("fs.bin")), binary).unwrap();
 
         Ok(())
     }
 
-    fn get_file_binary(&self, path: &std::path::Path) -> Result<Vec<u8>, String> {
+    fn get_file_binary(&self, path: &std::path::Path, is_program: bool) -> Result<Vec<u8>, String> {
         let Some(extension) = path.extension() else {
             return Err("File has no extension".to_string());
         };
         if !path.is_file() {
             return Err(format!("Path is not a file: {}", path.display()));
         };
+
+        if !is_program {
+            return Ok(std::fs::read(path).unwrap());
+        }
 
         if extension == "bin" {
             return Ok(std::fs::read(path).unwrap());

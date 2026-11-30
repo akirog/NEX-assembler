@@ -1,8 +1,16 @@
 use crate::compiler::errors::{CompilerError, ErrorPrinter, Span};
 
-pub struct PreProcessor {}
+pub struct PreProcessor {
+    pub base_address: usize,
+}
 
 impl<'chunks> PreProcessor {
+    pub fn new() -> Self {
+        Self {
+            base_address: 0,
+        }
+    }
+
 
     pub fn process(&mut self, error_printer: &mut ErrorPrinter, file_path: &std::path::Path) -> Result<(), CompilerError> {
         self.process_file(error_printer, file_path)?;
@@ -77,6 +85,27 @@ impl<'chunks> PreProcessor {
                     let expression = parts.collect::<Vec<_>>().join(" ");
 
                     replaces.push((name.to_string(), expression));
+                },
+                "baseaddr" => {
+                    let base_address = parts.next().unwrap();
+                    let base = if base_address.len() >= 2 {
+                        match &base_address[0..2] {
+                            "0x" => 16,
+                            "0b" => 2,
+                            _ => 10,
+                        }
+                    } else {
+                        10
+                    };
+
+                    let base_address = if base != 10 {
+                        base_address[2..].parse::<usize>().unwrap()
+                    } else {
+                        base_address.parse::<usize>().unwrap()
+                    };
+
+                    self.base_address = base_address;
+
                 }
                 _ => {
                     return Err(CompilerError::new(

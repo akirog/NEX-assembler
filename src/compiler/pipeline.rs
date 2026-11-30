@@ -39,7 +39,7 @@ impl Compiler {
         println!("Compiling file: {}", self.input_path.display());
 
         // Preprocessor
-        let mut preprocessor = crate::compiler::preprocessor::PreProcessor {};
+        let mut preprocessor = crate::compiler::preprocessor::PreProcessor::new();
         let mut error_printer = ErrorPrinter::new();
         let result = preprocessor.process(&mut error_printer, &std::path::Path::new(&self.input_path));
         if let Err(err) = result {
@@ -163,6 +163,7 @@ impl Compiler {
             .arg("asm")
             .arg("/tmp/tmp.nesm")
             .arg(self.output_path.to_string_lossy().to_string())
+            .arg(format!("{}", preprocessor.base_address))
             .stdout(std::process::Stdio::piped())
             .spawn().unwrap();
 
@@ -185,6 +186,7 @@ pub fn compile_file(
 
     if let Err(e) = compiler.compile() {
         eprintln!("{}", e.to_string().red());
+        return Err(e);
     }
 
     Ok(())

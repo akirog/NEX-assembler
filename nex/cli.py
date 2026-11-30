@@ -72,16 +72,7 @@ def compile(args):
 
 
 def build(args):
-    print("Building...")
-
-    try:
-        build_fs(args.verbose)
-    except CompileError as e:
-        raise RuntimeError(generate_error_message(e))
-    except AssembleError as e:
-        print(f"Assemble failed with error: {e}")
-
-    print("Build complete!")
+    print("Building moved to rust, do \"cargo run -- build\"")
 
 
 def main():
