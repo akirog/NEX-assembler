@@ -3,6 +3,7 @@ extern crate colored;
 pub mod compiler;
 mod config_loader;
 mod emulator;
+mod filesystem_builder;
 
 use clap::builder::styling::AnsiColor;
 use clap::builder::Styles;
