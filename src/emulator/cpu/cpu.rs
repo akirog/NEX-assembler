@@ -33,6 +33,7 @@ impl Cpu {
         shutdown_requested: Arc<Mutex<bool>>,
         key_receiver: Receiver<u8>,
         screen_setting_sender: Sender<ScreenData>,
+        state: EmuState,
     ) -> Cpu {
         Cpu {
             instruction_decoder: InstructionDecoder::new(),
@@ -40,7 +41,7 @@ impl Cpu {
             memory_manager: MemoryManager::new(),
             registers: [0; REGISTER_COUNT],
             instruction_pointer: 0,
-            state: EmuState::Paused,
+            state,
             info_sender,
             action_receiver,
             shutdown_requested,

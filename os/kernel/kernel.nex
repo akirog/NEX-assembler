@@ -98,6 +98,8 @@ fn start_shell() {
     let current_entry_name: [char; 24];
     let shell_name = "shell";
 
+    print_string(&shell_name, 0x08000000);
+
     for let index = 0; index < 5; index += 1 {
         let entry_address: u32 = FILETABLE_FIRST_ENTRY_ADDRESS + (index * FILETABLE_ENTRY_SIZE);
         load_storage(entry_address, (&current_entry_name) as *u32, FILETABLE_ENTRY_NAME_SIZE);

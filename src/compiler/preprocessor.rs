@@ -88,7 +88,7 @@ impl<'chunks> PreProcessor {
                 },
                 "baseaddr" => {
                     let base_address = parts.next().unwrap();
-                    let base = if base_address.len() >= 2 {
+                    let radix = if base_address.len() >= 2 {
                         match &base_address[0..2] {
                             "0x" => 16,
                             "0b" => 2,
@@ -98,8 +98,8 @@ impl<'chunks> PreProcessor {
                         10
                     };
 
-                    let base_address = if base != 10 {
-                        base_address[2..].parse::<usize>().unwrap()
+                    let base_address = if radix != 10 {
+                        usize::from_str_radix(&base_address[2..], radix).unwrap()
                     } else {
                         base_address.parse::<usize>().unwrap()
                     };

@@ -35,7 +35,7 @@ impl EmulatorController {
         }
     }
 
-    pub fn run(&mut self, ram_init: Option<String>, rom_init: Option<String>) -> Result<(), String> {
+    pub fn run(&mut self, ram_init: Option<String>, rom_init: Option<String>, auto_run: bool) -> Result<(), String> {
         assert!(VIDEO_MEMORY_SIZE > SCREEN_AREA * SCREEN_BPP, "Not enough video memory for screen area");
 
         let (cpu_info_sender, cpu_info_receiver) =
@@ -62,7 +62,11 @@ impl EmulatorController {
             tui_action_receiver,
             shutdown_requested.clone(),
             key_receiver,
-            screen_data_sender.clone()
+            screen_data_sender.clone(),
+            match auto_run {
+                true => EmuState::Running,
+                false => EmuState::Paused,
+            }
         );
         if let Some(rom_path) = rom_init {
             cpu.load_init_rom(rom_path);

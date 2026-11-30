@@ -68,9 +68,16 @@ struct BuildArgs;
 
 
 #[derive(Args, Debug)]
-struct RunArgs {
+struct EmuArgs {
     ram_path: Option<String>,
     rom_path: Option<String>,
+}
+
+
+#[derive(Args, Debug)]
+struct RunArgs {
+    #[arg(long)]
+    auto_run: bool,
 }
 
 
@@ -80,7 +87,8 @@ enum Commands {
     Assemble(AssembleArgs),
     Compile(CompileArgs),
     Build(BuildArgs),
-    Emu(RunArgs),
+    Emu(EmuArgs),
+    Run(RunArgs),
 }
 
 
@@ -91,10 +99,11 @@ fn main() -> std::process::ExitCode {
     let start_time = std::time::Instant::now();
 
     let result = match args.command {
-        Commands::Assemble(_args) => { Err("Assembler not Implemented".to_string()) },
+        Commands::Assemble(_args) => { Err("Assembler not Implemented in rust yet".to_string()) },
         Commands::Compile(args) => { compile(&args) },
-        Commands::Build(args) => { build(&args) },
+        Commands::Build(_args) => { build() },
         Commands::Emu(args) => { emulate(&args) },
+        Commands::Run(args) => { run(&args) },
     };
 
     if args.elapsed {
@@ -115,10 +124,40 @@ fn compile(args: &CompileArgs) -> Result<(), String> {
     compiler::pipeline::compile_file(args.input_path.clone(), args.output_path.clone(), args.dump.clone())
 }
 
-fn build(_args: &BuildArgs) -> Result<(), String> {
+fn build() -> Result<(), String> {
     filesystem_builder::build()
 }
 
-fn emulate(args: &RunArgs) -> Result<(), String> {
-    emulator::run_emulator(args.ram_path.clone(), args.rom_path.clone())
+fn emulate(args: &EmuArgs) -> Result<(), String> {
+    emulator::run_emulator(args.ram_path.clone(), args.rom_path.clone(), false)
+}
+
+fn run(args: &RunArgs) -> Result<(), String> {
+    filesystem_builder::build()?;
+
+    let Some(project_root) = config_loader::find_project_root() else {
+        return Err("Failed to find project root".to_string());
+    };
+    let Some(config) = config_loader::load_config() else {
+        return Err("Failed to load config".to_string());
+    };
+
+    let ram_path = project_root.join(config.paths.build.join("bootloader.bin"));
+    let rom_path = project_root.join(config.paths.build.join("fs.bin"));
+
+    // build the bootloader
+    let output = std::process::Command::new("python3")
+        .arg("-m")
+        .arg("nex.cli")
+        .arg("asm")
+        .arg(project_root.join("os/bootloader.nesm"))
+        .arg(&ram_path)
+        .stdout(std::process::Stdio::piped())
+        .spawn().unwrap();
+
+    let output = output.wait_with_output().unwrap();
+    let output = String::from_utf8(output.stdout).unwrap();
+    println!("{}", output.trim());
+
+    emulator::run_emulator(Some(ram_path.to_string_lossy().to_string()), Some(rom_path.to_string_lossy().to_string()), args.auto_run)
 }
