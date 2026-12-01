@@ -3,7 +3,7 @@
 #include <stdlib.nex>
 
 #define FILETABLE_FIRST_ENTRY_ADDRESS 0x10000
-#define FILETABLE_ENTRY_SIZE 0x10
+#define FILETABLE_ENTRY_SIZE 0x20
 #define FILETABLE_ENTRY_NAME_SIZE 24
 
 
@@ -103,6 +103,7 @@ fn start_shell() {
     for let index = 0; index < 5; index += 1 {
         let entry_address: u32 = FILETABLE_FIRST_ENTRY_ADDRESS + (index * FILETABLE_ENTRY_SIZE);
         load_storage(entry_address, (&current_entry_name) as *u32, FILETABLE_ENTRY_NAME_SIZE);
+        print_string(&current_entry_name, 0x08000000 + (index * 96));
         
         if string_matches(&current_entry_name, &shell_name) {
             print_string(&shell_name, 96*8);
@@ -155,11 +156,13 @@ fn load_storage(src: u32, dst: *u32, size: u32) {
         in(size, 3),
         "add t0, t1, t3",
         "__start_storage_load_loop:",
-        "io, t4, t1, zero, rom",
+        "blu t0, t1, __end_storage_load_loop",
+        "io t4, t1, zero, rom",
         "storeb [t2], t4",
-        "addi t4, t4, 1",
+        "addi t2, t2, 1",
         "addi t1, t1, 1",
-        "blt t1, t3, __start_storage_load_loop"
+        "j __start_storage_load_loop",
+        "__end_storage_load_loop:",
     );
 
     return;

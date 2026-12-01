@@ -60,18 +60,16 @@ impl FileSystemBuilder {
         for (i, (name, path)) in config.programs.iter().chain(config.files.iter()).enumerate() {
             let file_binary = self.get_file_binary(path, i < config.programs.len())?;
 
-            let pre_size = binary.len();
+            let entry_addr = binary.len();
+            binary.resize(entry_addr + FILE_HEADER_SIZE, 0);
             if name.as_bytes().len() > FILE_NAME_SIZE {
                 return Err(format!("File name is too long, max 24 characters: {}", name));
             }
 
-            binary.extend_from_slice(name.as_bytes());
-            binary.resize(pre_size + FILE_NAME_SIZE, 0);
+            binary[entry_addr..entry_addr + name.as_bytes().len()].copy_from_slice(name.as_bytes());
+            binary[entry_addr + FILE_NAME_SIZE..entry_addr + FILE_NAME_SIZE + FILE_SIZE_SIZE].copy_from_slice((file_binary.len() as u32).to_le_bytes().as_slice());
 
-            binary.extend_from_slice((file_binary.len() as u32).to_le_bytes().as_slice());
-            binary.resize(pre_size + FILE_HEADER_SIZE, 0);
-
-            address_insertions.push((pre_size + FILE_NAME_SIZE + FILE_SIZE_SIZE, file_binary));
+            address_insertions.push((entry_addr + FILE_NAME_SIZE + FILE_SIZE_SIZE, file_binary));
         }
 
 
@@ -92,16 +90,19 @@ impl FileSystemBuilder {
     }
 
     fn get_file_binary(&self, path: &std::path::Path, is_program: bool) -> Result<Vec<u8>, String> {
-        let Some(extension) = path.extension() else {
-            return Err("File has no extension".to_string());
-        };
         if !path.is_file() {
             return Err(format!("Path is not a file: {}", path.display()));
         };
 
         if !is_program {
             return Ok(std::fs::read(path).unwrap());
-        }
+        };
+        
+
+        let Some(extension) = path.extension() else {
+            return Err("Program file has no extension".to_string());
+        };
+
 
         if extension == "bin" {
             return Ok(std::fs::read(path).unwrap());
@@ -113,6 +114,6 @@ impl FileSystemBuilder {
             return Ok(std::fs::read("/tmp/fs_temp.bin").unwrap());
         };
 
-        Err(format!("File extension is not bin, auto compilation not supported yet: {}", path.display()))
+        Err(format!("File extension is not bin, auto assembly not supported yet: {}", path.display()))
     }
 }

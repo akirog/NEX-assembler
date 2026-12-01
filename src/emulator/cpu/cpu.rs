@@ -169,11 +169,11 @@ impl Cpu {
                 let jump: bool = match kind {
                     ImmBranchKind::Unconditional => true,
                     ImmBranchKind::Greater => (val1 as i32) > (val2 as i32),
-                    ImmBranchKind::Less => (val1 as i32) < (val2 as i32),
+                    ImmBranchKind::GreaterOrEqual => (val1 as i32) >= (val2 as i32),
                     ImmBranchKind::Equal => val1 == val2,
                     ImmBranchKind::NotEqual => val1 != val2,
                     ImmBranchKind::Above => val1 > val2,
-                    ImmBranchKind::Below => val1 < val2,
+                    ImmBranchKind::AboveOrEqual => val1 >= val2,
                 };
 
                 if jump {

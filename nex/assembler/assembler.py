@@ -52,25 +52,53 @@ INT_OPS = {
     "setra":   0b101,
 }
 
+
+"""
+b
+bl
+blt
+bg
+bgt
+ble
+bge
+be
+beq
+bne
+blu
+bltu
+bgu
+bgtu
+bleu
+bgeu
+"""
+
 BRANCH_OPS = {
     "b":    0b010000,
-    "bl":   0b010010,
-    "blt":  0b010010,
-    "ble":  0b010001,
-    "bg":   0b010010,
-    "bgt":  0b010010,
-    "bge":  0b010001,
-    "beq":  0b010011,
+    "bg":   0b010001,
+    "bgt":  0b010001,
+    "bl":   0b010001,
+    "blt":  0b010001,
+    "ble":  0b010010,
+    "bge":  0b010010,
     "be":   0b010011,
+    "beq":  0b010011,
     "bne":  0b010100,
+    "bgu":  0b010101,
+    "bgtu": 0b010101,
+    "blu":  0b010101,
     "bltu": 0b010101,
     "bleu": 0b010110,
+    "bgeu": 0b010110
 }
 
 BRANCH_SWAPS = {
-    "bg": "bl",
-    "bgt": "bl",
-    "bge": "ble",
+    "bl": "bg",
+    "blt": "bg",
+    "ble": "bge",
+    "blte": "bge",
+    "blu": "bgu",
+    "bltu": "bgu",
+    "bleu": "bgeu"
 }
 
 REG_ALU_OPS = {
@@ -247,7 +275,7 @@ class Lexer:
             "REG": r'\b(zero|at|r\d+|a\d+|t\d+|sp|bp|ra|gp|v[01]|k[01])\b',  # r0, a0, t0
 
             "MEM": r'\b(loadb|load|storeb|store)\b',
-            "BRANCH": r'bgtu|bgeu|bltu|bleu|bgt|bge|bg|blt|ble|bl|beq|be|bne|b',
+            "BRANCH": r'\b(?:bgtu|bgeu|bgu|bleu|bltu|blu|bgt|bge|bg|ble|blt|bl|beq|be|bne|b)\b',
 
             "JUMP": r'jal|j',
 

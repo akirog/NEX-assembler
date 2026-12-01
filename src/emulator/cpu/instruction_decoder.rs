@@ -91,11 +91,11 @@ impl InstructionDecoder {
                         match opcode {
                             16 => ImmBranchKind::Unconditional,
                             17 => ImmBranchKind::Greater,
-                            18 => ImmBranchKind::Less,
+                            18 => ImmBranchKind::GreaterOrEqual,
                             19 => ImmBranchKind::Equal,
                             20 => ImmBranchKind::NotEqual,
                             21 => ImmBranchKind::Above,
-                            22 => ImmBranchKind::Below,
+                            22 => ImmBranchKind::AboveOrEqual,
                             _ => unreachable!(),
                         }
                     ),
@@ -223,11 +223,11 @@ pub enum ImmArithKind {
 pub enum ImmBranchKind {
     Unconditional,
     Greater,
-    Less,
+    GreaterOrEqual,
     Equal,
     NotEqual,
     Above,
-    Below,
+    AboveOrEqual,
 }
 
 

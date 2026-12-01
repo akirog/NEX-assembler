@@ -172,11 +172,11 @@ Offset is a 16-bit signed offset from `addr`: ±2¹⁵ (±32768 bytes).
 |------------|------------------|
 | `0b010000` | uncond           |
 | `0b010001` | greater          |
-| `0b010010` | less             |
+| `0b010010` | greater or equal |
 | `0b010011` | equal            |
 | `0b010100` | not equal        |
 | `0b010101` | above (unsigned) |
-| `0b010110` | below (unsigned) |
+| `0b010110` | above or equal   |
 
 The jumps offset of 16 bits signed shifted left by 2 gives 2^15 << 2 gives around 131KB jump range.\
 Branches always put current address in ra reg.
