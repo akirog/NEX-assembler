@@ -36,7 +36,7 @@ impl Compiler {
     }
 
     fn compile(&self) -> Result<(), String> {
-        println!("Compiling file: {}", self.input_path.display());
+        println!("{}", format!("Compiling file: {}", self.input_path.display()).green().bold());
 
         // Preprocessor
         let mut preprocessor = crate::compiler::preprocessor::PreProcessor::new();
@@ -168,10 +168,10 @@ impl Compiler {
             .spawn().unwrap();
 
         let output = output.wait_with_output().unwrap();
-        let output = String::from_utf8(output.stdout).unwrap();
-        println!("{}", output.trim());
-
-        println!("{}", format!("Compilation done!\nCompiled to: {}", self.output_path.to_string_lossy().to_string()).green().bold().to_string());
+        if !output.status.success() {
+            let output = String::from_utf8(output.stdout).unwrap();
+            return Err(format!("Compilation failed:\n{}", output));
+        }
 
         Ok(())
     }

@@ -82,11 +82,6 @@ impl FileSystemBuilder {
             binary.extend_from_slice(file_bin.as_slice());
         }
 
-
-        for (name, path) in config.programs.iter().chain(config.files.iter()) {
-            println!("{} {}", name, path.display());
-        }
-
         let Some(project_root) = crate::config_loader::find_project_root() else {
             return Err("Failed to find project root".to_string());
         };

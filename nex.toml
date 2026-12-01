@@ -4,7 +4,7 @@ build = "build"
 
 
 [kernel]
-path = "os/kernel/kernel.nex"
+path = "os/kernel/shell.nex"
 
 
 [programs]

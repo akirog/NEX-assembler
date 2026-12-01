@@ -156,8 +156,10 @@ fn run(args: &RunArgs) -> Result<(), String> {
         .spawn().unwrap();
 
     let output = output.wait_with_output().unwrap();
-    let output = String::from_utf8(output.stdout).unwrap();
-    println!("{}", output.trim());
+    if !output.status.success() {
+        let output = String::from_utf8(output.stdout).unwrap();
+        return Err(format!("Bootloader compilation failed:\n{}", output));
+    }
 
     emulator::run_emulator(Some(ram_path.to_string_lossy().to_string()), Some(rom_path.to_string_lossy().to_string()), args.auto_run)
 }

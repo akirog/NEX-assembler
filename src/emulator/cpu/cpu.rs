@@ -103,13 +103,16 @@ impl Cpu {
                     self.memory_manager.store_8(requested_mem_area.0 + requested_mem_area.1, 0);
                 }
 
-                self.info_sender.send(CpuTuiData {
+                let Ok(_) = self.info_sender.send(CpuTuiData {
                     instruction_pointer: self.instruction_pointer,
                     registers: self.registers,
                     memory_slice: self.memory_manager.ram().split_at(requested_mem_area.0 as usize).1.split_at(requested_mem_area.1 as usize).0.to_vec(),
                     state: self.state.clone(),
                     instr_per_sec: (instructions as u128 / max(run_time.as_millis() / 1000, 1)) as u32,
-                }).unwrap();
+                }) else {
+                    *self.shutdown_requested.lock().unwrap() = true;
+                    return;
+                };
                 last_data_send = Instant::now();
             }
         }
