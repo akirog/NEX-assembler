@@ -60,8 +60,9 @@ pub enum ThirExprKind {
 
     /// Member access like strooct.thing
     MemberAccess {
+        struct_id: StructId,
         left: Box<ThirExpr>,
-        member: String,
+        member: usize,
     },
 
     /// An implicit coercion, like passing &arr to a function that wants a slice
@@ -136,7 +137,7 @@ impl ThirExpr {
             ThirExprKind::StructLiteral { ty, fields: values } => {
                 format!("struct_{:?} {{\n{}\n}}", ty, values.iter().map(|e| { e.pretty_print(type_table)}).collect::<Vec<_>>().join("\n") )
             },
-            ThirExprKind::MemberAccess { left, member } => {
+            ThirExprKind::MemberAccess { left, member, .. } => {
                 format!("({}.{})", left.pretty_print(type_table), member)
             },
 

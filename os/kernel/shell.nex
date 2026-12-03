@@ -8,15 +8,21 @@ struct State {
 fn main() {
     __asm (
         "mov t1, 0x00",
-        "mov t2, 0x01",
+        "mov t2, 0x00",
+        "io zero, t1, t2, screen",
+
+        "mov t1, 0x02",
+        "mov t2, 0xFFFFFFFF",
+        "io zero, t1, t2, screen",
+
+        "mov t1, 0x03",
+        "mov t2, 0xFF000000",
         "io zero, t1, t2, screen",
     );
 
     let state = State {
         cursor_pos: 0
     };
-
-    let arr: [u32; 10+64/43];
 
     loop {
         let c = read_key();
@@ -30,8 +36,7 @@ fn main() {
 
 
 fn handle_keypress(state: *State, c: char) {
-    let pos_4 = state->cursor_pos*4;
-    let addr = 0x08000000 + pos_4;
+    let addr = 0x08000000 + state->cursor_pos;
 
     if c == 8 as char {
         // Backspace
@@ -50,8 +55,7 @@ fn handle_keypress(state: *State, c: char) {
         // Down
         state->cursor_pos += 96;
     } else {
-        *(addr as *u32) = 0x000F000F;
-        *((addr+3) as *char) = c;
+        *(addr as *char) = c;
         state->cursor_pos += 1;
     }
 

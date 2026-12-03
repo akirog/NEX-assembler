@@ -135,7 +135,7 @@ impl<'a> ThirLowerer<'a> {
         self.total_frame_size = 0;
         self.frame_size = 0;
 
-        assert_eq!(self.reg_manager.used_regs.len(), 0, "Unfreed registers found.");
+        assert_eq!(self.reg_manager.used_regs.len(), 0, "Unfreed registers found. {}", body.pretty_print(self.type_table));
 
         MirBlock {
             label: format!("function_{}", id),
@@ -777,12 +777,10 @@ impl<'a> ThirLowerer<'a> {
 
                 Address::Absolute(addr_reg)
             },
-            ThirExprKind::MemberAccess { left, member } => {
+            ThirExprKind::MemberAccess { struct_id,  left, member } => {
                 let mut left_addr = self.generate_expr_address(&left, instructions);
-
-                let Some(addr_add) = self.type_table.get_member_offset(&left.ty.id, member) else {
-                    panic!("Could not get member offset");
-                };
+                let struct_layout = self.type_table.get_struct_layout(struct_id);
+                let addr_add = struct_layout.offsets[*member];
 
                 left_addr.add(addr_add as i32, instructions);
                 left_addr

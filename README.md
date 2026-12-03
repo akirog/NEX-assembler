@@ -4,7 +4,6 @@
 - [CPU](#cpu)
 - [GPU](#gpu)
 - [ASSEMBLER](#assembler)
-- [COMPILER](#compiler)
 - [KERNEL](#kernel)
 - [FILESYSTEM](#filesystem)
 

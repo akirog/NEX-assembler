@@ -1,5 +1,6 @@
 use crate::compiler::errors::CompilerError;
 use crate::compiler::ir::hir::*;
+use crate::compiler::ir::operations::Operation;
 use crate::compiler::ir::thir::*;
 use crate::compiler::ir::types::type_table::TypeTable;
 use crate::compiler::ir::types::*;
@@ -271,20 +272,100 @@ impl HirLowerer {
             HirExprKind::MemberAccess { left, member } => {
                 let mut left = self.lower_expr(*left)?;
                 left.ty.id = self.type_table.resolve_type(left.ty.id).unwrap();
-                let Some(member_type) = self.type_table.get_member_type(&left.ty.id, &member) else {
-                    return Err(CompilerError::new(
-                        expr.span,
-                        "Invalid member access"
-                    ));
-                };
+                match self.type_table.get_type(&left.ty.id) {
+                    TypeKind::Struct(id) => {
+                        let struct_definition = self.type_table.get_struct_definition(id);
+                        let Some(member_idx) = struct_definition.field_idx_from_name(&member) else {
+                            return Err(
+                                CompilerError::new(
+                                    left.span,
+                                    "Invalid member access, member does not exist"
+                                )
+                            )
+                        };
 
-                (
-                    Type { id: member_type },
-                    ThirExprKind::MemberAccess {
-                        left: Box::new(left),
-                        member,
+                        let member_type = struct_definition.get_field_type(member_idx);
+
+                        (
+                            Type { id: member_type },
+                            ThirExprKind::MemberAccess {
+                                struct_id: id,
+                                left: Box::new(left),
+                                member: member_idx,
+                            }
+                        )
                     }
-                )
+                    TypeKind::Array { len, .. } => {
+                        let u32_type = self.type_table.get_type_kind_id(&TypeKind::U32);
+                        (
+                            Type { id: u32_type },
+                            ThirExprKind::Number(len as i32)
+                        )
+                    }
+                    TypeKind::Slice(inner_ty) => {
+                        match member.as_str() {
+                            "len" => {
+                                let u32_ty = self.type_table.get_type_kind_id(&TypeKind::U32);
+                                let ptr_ty = self.type_table.get_type_kind_id(&TypeKind::Pointer(u32_ty));
+                                let address_expr = ThirExpr::new(
+                                    expr.span,
+                                    Type { id: ptr_ty },
+                                    ThirExprKind::AddressOf(Box::new(left)),
+                                );
+
+                                let added_addr = ThirExpr::new(
+                                    expr.span,
+                                    Type { id: ptr_ty },
+                                    ThirExprKind::BinaryOp {
+                                        operation: Operation::Add,
+                                        left: Box::new(address_expr),
+                                        right: Box::new(ThirExpr::new(
+                                            expr.span,
+                                            Type { id: ptr_ty },
+                                            ThirExprKind::Number(4)
+                                        )),
+                                    },
+                                );
+
+                                (
+                                    Type { id: u32_ty },
+                                    ThirExprKind::Dereference(
+                                        Box::new(added_addr)
+                                    ),
+                                )
+                            },
+                            "ptr" => {
+                                let ptr_ty = self.type_table.get_type_kind_id(&TypeKind::Pointer(inner_ty));
+                                let ptr_ptr_ty = self.type_table.get_type_kind_id(&TypeKind::Pointer(ptr_ty));
+                                let address_expr = ThirExpr::new(
+                                    expr.span,
+                                    Type { id: ptr_ptr_ty },
+                                    ThirExprKind::AddressOf(Box::new(left)),
+                                );
+
+                                (
+                                    Type { id: ptr_ty },
+                                    ThirExprKind::Dereference(
+                                        Box::new(address_expr)
+                                    )
+                                )
+                            },
+                            _ => return Err(
+                                CompilerError::new(
+                                    left.span,
+                                    &format!("Invalid member access, invalid member of slice: {}", member)
+                                )
+                            )
+                        }
+
+                    }
+                    _ => return Err(
+                        CompilerError::new(
+                            left.span,
+                            "Invalid member access, left type is not a struct"
+                        )
+                    )
+                }
             },
             HirExprKind::ArrayLiteral(items) => {
                 let mut lowered_items = Vec::with_capacity(items.len());

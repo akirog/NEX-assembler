@@ -85,6 +85,8 @@ impl Tui {
                     TuiAction::Quit => *self.shutdown_requested.lock().unwrap().deref_mut() = true,
                     _ => {}
                 }
+
+                std::thread::sleep(std::time::Duration::from_millis(30));
             }
         }
     }

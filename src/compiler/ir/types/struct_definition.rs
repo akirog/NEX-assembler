@@ -23,9 +23,12 @@ impl StructDefinition {
         }
     }
 
-    pub fn field_type_from_name(&self, name: &str) -> Option<TypeId> {
-        let idx = self.field_idx_from_name.get(name)?;
-        Some(self.field_types[*idx])
+    pub fn field_idx_from_name(&self, name: &str) -> Option<usize> {
+        self.field_idx_from_name.get(name).cloned()
+    }
+
+    pub fn get_field_type(&self, idx: usize) -> TypeId {
+        self.field_types.get(idx).unwrap().clone()
     }
 
     pub fn insert(&mut self, field_name: &str, field_ty: TypeId) {

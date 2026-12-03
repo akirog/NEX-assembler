@@ -15,8 +15,7 @@ Settings:
 0 Change mode
 1 Set data offset
 2 Set foreground color
-4 Set background color
-
+3 Set background color
 
 ### ASCII 32 mode
 
@@ -25,8 +24,6 @@ like so:
 CCRGBRGB
 
 this gives one byte to the character, and 4 bits for each color of the foreground and background
-
-
 
 ### Pixel 32 mode
 

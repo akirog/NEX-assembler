@@ -74,10 +74,13 @@ impl Display for MirValue {
 
 
 impl MirValue {
-    /// Moves self so value cant be accidentally used again
+    /// Moves self so value can't be accidentally used again
     pub fn free_if_reg(self, reg_manager: &mut RegisterManager) {
         match self {
             MirValue::Register(reg) => reg_manager.free_temp_reg(reg),
+            MirValue::Load { addr, .. } => {
+                addr.free_if_reg(reg_manager);
+            },
             _ => return
         }
     }
@@ -101,6 +104,7 @@ impl MirValue {
                     addr: addr.clone(),
                     byte: *byte,
                 });
+                addr.clone().free_if_reg(register_manager);
                 temp_reg
             },
             MirValue::Register(reg) => {

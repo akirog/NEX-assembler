@@ -252,25 +252,6 @@ impl TypeTable {
         }
     }
 
-    pub fn get_member_type(&mut self, ty: &TypeId, member: &String) -> Option<TypeId> {
-        match self.get_type(ty) {
-            TypeKind::Struct(struct_id) => {
-                let definition = &self.structs[struct_id.0];
-                definition.field_type_from_name(member)
-            },
-            TypeKind::Slice(ty) => match member.as_str() {
-                "len" => Some(self.get_type_kind_id(&TypeKind::U32)),
-                "ptr" => Some(self.get_type_kind_id(&TypeKind::Pointer(ty))),
-                _ => None
-            },
-            TypeKind::Array { .. } => match member.as_str() {
-                "len" => Some(self.get_type_kind_id(&TypeKind::U32)),
-                _ => None
-            },
-            _ => None
-        }
-    }
-
 
     pub fn get_struct_layout(&self, ty: &StructId) -> StructLayout {
         let struct_definition = &self.structs[ty.0];
@@ -294,29 +275,6 @@ impl TypeTable {
             types,
             sizes
         )
-    }
-
-    pub fn get_member_offset(&self, ty: &TypeId, member: &String) -> Option<usize> {
-        const SLICE_LEN_OFFSET: usize = 4;
-        const SLICE_PRT_OFFSET: usize = 0;
-
-
-        let (struct_definition, struct_layout) = match self.get_type(ty) {
-            TypeKind::Struct(struct_id) => {
-                (
-                    &self.structs[struct_id.0],
-                    self.get_struct_layout(&struct_id)
-                )
-            },
-            TypeKind::Slice(_) => return match member.as_str() {
-                "len" => Some(SLICE_LEN_OFFSET),
-                "ptr" => Some(SLICE_PRT_OFFSET),
-                _ => None
-            },
-            _ => return None
-        };
-
-        Some(struct_layout.offsets[*struct_definition.field_idx_from_name.get(member)?])
     }
 
     pub fn get_type(&self, ty: &TypeId) -> TypeKind {
