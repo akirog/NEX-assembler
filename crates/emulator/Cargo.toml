@@ -1,0 +1,13 @@
+[package]
+name = "emulator"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+winit = "0.30.9"
+ratatui = "0.30.2"
+crossterm = "0.29.0"
+pretty-num = "0.1.2"
+chrono = "0.4.45"
+pixels = "0.17.2"
+font8x8 = "0.3.1"

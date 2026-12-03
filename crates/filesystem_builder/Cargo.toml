@@ -1,0 +1,8 @@
+[package]
+name = "filesystem_builder"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+config_loader = { workspace = true }
+compiler = { workspace = true }
