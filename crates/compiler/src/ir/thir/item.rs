@@ -1,0 +1,48 @@
+use crate::errors::Span;
+use crate::ir::hir::SymbolId;
+use crate::ir::thir::block::ThirBlock;
+use crate::types::type_table::TypeTable;
+use crate::types::{TypeId, TypeKind};
+use std::fmt::Debug;
+
+#[derive(Clone, Debug)]
+pub struct ThirItem {
+    pub kind: ThirItemKind,
+    pub span: Span,
+}
+
+
+
+impl ThirItem {
+    pub fn new(span: Span, kind: ThirItemKind) -> ThirItem {
+        ThirItem { span, kind }
+    }
+
+    pub fn pretty_print(&self, type_table: &TypeTable) -> String {
+        match &self.kind {
+            ThirItemKind::FunctionDeclaration { id, ty, body, .. } => {
+                let TypeKind::Function { params: param_types, .. } = type_table.get_type(ty) else { panic!("Function decl type is not function type") };
+                let args_string = param_types.iter().map(|t| {
+                    type_table.type_as_string(t)
+                }).collect::<Vec<String>>().join(", ");
+
+                format!("fn {}({:?}) {}", id.0, args_string, body.pretty_print(type_table))
+            },
+        }
+    }
+
+}
+
+
+
+
+#[derive(Clone, Debug)]
+pub enum ThirItemKind {
+    /// A function declaration
+    FunctionDeclaration {
+        id: SymbolId,
+        param_ids: Vec<SymbolId>,
+        ty: TypeId,
+        body: Box<ThirBlock>
+    },
+}
