@@ -30,7 +30,7 @@ fn main() {
         handle_keypress(&state, c);
     }
 
-    return 0;
+    return;
 }
 
 
