@@ -15,7 +15,7 @@ fn main() {
         "io zero, t1, t2, screen",
 
         "mov t1, 0x03",
-        "mov t2, 0xFF000000",
+        "mov t2, 0xFF30100A",
         "io zero, t1, t2, screen",
     );
 
@@ -53,6 +53,8 @@ fn handle_keypress(state: *State, c: char) {
     } else if c == 40 as char {
         // Down
         state->cursor_pos += 96;
+    } else if c == 13 as char {
+        state->cursor_pos = state->cursor_pos + (96 - (state->cursor_pos % 96));
     } else {
         *(addr as *char) = c;
         state->cursor_pos += 1;
