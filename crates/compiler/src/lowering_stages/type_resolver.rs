@@ -38,7 +38,7 @@ impl<'type_table> TypeResolver<'type_table> {
                     self.resolve_expr(value)?;
                 }
 
-                ty.id = self.try_resolve_type(ty.id, statement.span)?;
+                *ty = self.try_resolve_type(*ty, statement.span)?;
             }
             ThirStmtKind::Expression(expression) => {
                 self.resolve_expr(expression)?;

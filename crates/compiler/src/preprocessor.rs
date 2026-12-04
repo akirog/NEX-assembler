@@ -44,6 +44,17 @@ impl<'chunks> PreProcessor {
             }
 
 
+            if text_piece.len() > 0 {
+                error_printer.add_entry(
+                    &text_piece,
+                    file_path.to_string_lossy().to_string(),
+                    start_position,
+                    curr_line
+                );
+            }
+            text_piece = String::new();
+            curr_line = next_line;
+
             let mut parts = line.split_whitespace();
             match &parts.next().unwrap()[1..] {
                 "include" => {
@@ -63,21 +74,9 @@ impl<'chunks> PreProcessor {
                         panic!("Invalid include path, missing \"\" or <>");
                     };
 
-                    if text_piece.len() > 0 {
-                        error_printer.add_entry(
-                            &text_piece,
-                            file_path.to_string_lossy().to_string(),
-                            start_position,
-                            curr_line
-                        );
-                    }
-
                     let include_path = &include_path;
 
-                    text_piece = String::new();
-                    curr_line = next_line - 1;
                    self.process_file(error_printer, include_path)?;
-                    start_position = error_printer.program_text.len();
                 },
                 "define" => {
                     let name = parts.next().unwrap();
@@ -115,6 +114,7 @@ impl<'chunks> PreProcessor {
                 },
             };
 
+            start_position = error_printer.program_text.len();
         }
 
         error_printer.add_entry(

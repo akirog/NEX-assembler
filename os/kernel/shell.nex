@@ -4,7 +4,6 @@ struct State {
     cursor_pos: u32,
 }
 
-
 fn main() {
     __asm (
         "mov t1, 0x00",

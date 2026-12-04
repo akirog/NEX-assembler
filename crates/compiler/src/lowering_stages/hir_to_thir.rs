@@ -7,6 +7,7 @@ use crate::types::*;
 
 pub struct HirLowerer {
     pub type_table: TypeTable,
+    curr_function_ret: Option<TypeId>,
 }
 
 
@@ -14,6 +15,7 @@ impl HirLowerer {
     pub fn new(type_table: TypeTable) -> Self {
         Self {
             type_table,
+            curr_function_ret: None,
         }
     }
 
@@ -89,16 +91,28 @@ impl HirLowerer {
                 ThirStmtKind::VariableDeclaration { symbol_id, value: lowered_value, ty: Type { id: ty } }
             },
             HirStmtKind::Return { value } => {
-                let stmt = if let Some(value) = value {
+                let (value, ty) = if let Some(value) = value {
                     let value = self.lower_expr(*value)?;
-                    let ty = value.ty.clone();
+                    let ty = value.ty.id;
 
-                    ThirStmtKind::Return { value: Some(Box::new(value)), ty }
+                    (Some(Box::new(value)), ty)
                 } else {
-                    ThirStmtKind::Return { value: None, ty: Type { id: self.type_table.get_type_kind_id(&TypeKind::None) } }
+                    (None, self.type_table.get_type_kind_id(&TypeKind::None))
                 };
 
-                stmt
+                let curr_ret_type = self.curr_function_ret.unwrap_or(self.type_table.get_type_kind_id(&TypeKind::None));
+                if ty != curr_ret_type {
+                    return Err(CompilerError::new(
+                        stmt.span, &format!("\
+                        Return type does not match function return type.\n\
+                        Expected: {},\n\
+                        Got: {}",
+                        self.type_table.type_as_string(&curr_ret_type),
+                        self.type_table.type_as_string(&ty)
+                    )))
+                }
+
+                ThirStmtKind::Return { value, ty }
             },
             HirStmtKind::Expression(expr) => {
                 ThirStmtKind::Expression(self.box_expr(*expr)?)
@@ -637,6 +651,8 @@ impl HirLowerer {
                     ))
                 }
 
+                self.curr_function_ret = Some(ret_ty);
+
                 let type_kind = TypeKind::Function {
                     ret_ty,
                     params: param_types,
@@ -645,8 +661,12 @@ impl HirLowerer {
                 let type_id = self.type_table.get_type_kind_id(&type_kind);
                 self.type_table.register_symbol_type(&id, &type_id);
 
+                let body = Box::new(self.lower_block(*body)?);
+
+                self.curr_function_ret = None;
+
                 ThirItemKind::FunctionDeclaration {
-                    id, param_ids, ty: type_id, body: Box::new(self.lower_block(*body)?)
+                    id, param_ids, ty: type_id, body
                 }
             }
         };

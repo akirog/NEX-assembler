@@ -3,7 +3,7 @@ use crate::errors::Span;
 use crate::ir::hir::SymbolId;
 use crate::ir::thir::expr::ThirExpr;
 use crate::ir::thir::item::ThirItem;
-use crate::types::Type;
+use crate::types::{Type, TypeId};
 use crate::types::type_table::TypeTable;
 use std::fmt::Debug;
 
@@ -85,7 +85,7 @@ pub enum ThirStmtKind {
     },
 
     /// Return
-    Return { value: Option<Box<ThirExpr>>, ty: Type },
+    Return { value: Option<Box<ThirExpr>>, ty: TypeId },
 
     /// An item like a function declaration
     Item(Box<ThirItem>),

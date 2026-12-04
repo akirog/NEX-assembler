@@ -4,7 +4,6 @@ import time
 from math import exp
 
 from .assembler.assembler import assemble_file
-from .filesystem.fs_builder import build_fs
 from .errors import *
 
 
