@@ -34,8 +34,7 @@ pub enum TypeKind {
     Error,
 }
 
-#[derive(Clone)]
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Type {
     pub id: TypeId,
 }

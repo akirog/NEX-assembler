@@ -420,19 +420,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
-name = "cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "colored",
- "compiler",
- "config_loader",
- "crossterm",
- "emulator",
- "filesystem_builder",
-]
-
-[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1505,6 +1492,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "nex"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "colored",
+ "compiler",
+ "config_loader",
+ "crossterm",
+ "emulator",
+ "filesystem_builder",
 ]
 
 [[package]]
