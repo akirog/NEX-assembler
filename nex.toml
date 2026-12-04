@@ -9,6 +9,7 @@ path = "os/kernel/kernel.nex"
 
 [programs]
 shell = "os/kernel/shell.nex"
+3d = "programs/3d.nex"
 
 
 [files]

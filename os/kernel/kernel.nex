@@ -169,7 +169,7 @@ fn load_storage(src: u32, dst: *u8, size: u32) {
         in(size, 3),
         "add t0, t1, t3",
         "__start_storage_load_loop:",
-        "blu t0, t1, __end_storage_load_loop",
+        "bleu t0, t1, __end_storage_load_loop",
         "io t4, t1, zero, rom",
         "storeb [t2], t4",
         "addi t2, t2, 1",
