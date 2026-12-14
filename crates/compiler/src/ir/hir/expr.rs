@@ -1,5 +1,5 @@
 use crate::errors::Span;
-use crate::ir::hir::HirBlock;
+use crate::ir::hir::{FunctionId, HirBlock};
 use crate::ir::operations::*;
 use crate::types::written_type::*;
 use std::fmt::{Debug, Display, Formatter};
@@ -45,6 +45,9 @@ pub enum HirExprKind {
 
     /// An identifier
     Identifier(SymbolId),
+
+    /// A function identifier
+    FunctionIdentifier(FunctionId),
 
     /// A binary operation between two expressions
     BinaryOp { left: Box<HirExpr>, operation: Operation, right: Box<HirExpr> },
@@ -121,6 +124,7 @@ impl Display for HirExpr {
                 write!(f, "{:?}", items)
             }
             HirExprKind::Identifier(i) => write!(f, "{}", i),
+            HirExprKind::FunctionIdentifier(id) => write!(f, "{}", id),
             HirExprKind::BinaryOp { left, operation, right } => {
                 write!(f, "({} {} {})", left, operation, right)
             },

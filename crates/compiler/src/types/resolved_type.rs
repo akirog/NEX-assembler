@@ -1,5 +1,6 @@
 use crate::types::struct_definition::StructId;
 use std::fmt::{Debug, Formatter};
+use crate::ir::hir::FunctionId;
 
 #[derive(Copy, Clone, PartialEq, Hash, Eq)]
 pub struct TypeId(uid::Id<u16>);
@@ -23,8 +24,8 @@ pub enum TypeKind {
     Pointer(TypeId),
     Slice(TypeId),
     Array { ty: TypeId, len: usize },
-    FuncPtr { ret_ty: TypeId, params: Vec<TypeId> },
-    Function { ret_ty: TypeId, params: Vec<TypeId> },
+    FuncPtr(FunctionSignature),
+    Function(FunctionId),
     Struct(StructId),
     /// Gets inferred in the hir -> thir phase
     Unresolved(usize),
@@ -32,6 +33,12 @@ pub enum TypeKind {
     /// Void
     None,
     Error,
+}
+
+#[derive(Eq, Hash, PartialEq, Clone, Debug)]
+pub struct FunctionSignature {
+    pub ret_ty: TypeId,
+    pub params: Vec<TypeId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

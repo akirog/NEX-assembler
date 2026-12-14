@@ -1,8 +1,8 @@
 use crate::errors::Span;
-use crate::ir::hir::SymbolId;
+use crate::ir::hir::{FunctionId, SymbolId};
 use crate::ir::thir::block::ThirBlock;
 use crate::types::type_table::TypeTable;
-use crate::types::{TypeId, TypeKind};
+use crate::types::FunctionSignature;
 use std::fmt::Debug;
 
 #[derive(Clone, Debug)]
@@ -20,13 +20,13 @@ impl ThirItem {
 
     pub fn pretty_print(&self, type_table: &TypeTable) -> String {
         match &self.kind {
-            ThirItemKind::FunctionDeclaration { id, ty, body, .. } => {
-                let TypeKind::Function { params: param_types, .. } = type_table.get_type(ty) else { panic!("Function decl type is not function type") };
+            ThirItemKind::FunctionDeclaration(function) => {
+                let FunctionSignature { params: param_types, .. } = type_table.get_fn_signature(&function.id);
                 let args_string = param_types.iter().map(|t| {
                     type_table.type_as_string(t)
                 }).collect::<Vec<String>>().join(", ");
 
-                format!("fn {}({:?}) {}", id.0, args_string, body.pretty_print(type_table))
+                format!("fn {}({:?}) {}", function.id, args_string, function.body.pretty_print(type_table))
             },
         }
     }
@@ -39,10 +39,13 @@ impl ThirItem {
 #[derive(Clone, Debug)]
 pub enum ThirItemKind {
     /// A function declaration
-    FunctionDeclaration {
-        id: SymbolId,
-        param_ids: Vec<SymbolId>,
-        ty: TypeId,
-        body: Box<ThirBlock>
-    },
+    FunctionDeclaration(ThirFunctionDecl),
+}
+
+
+#[derive(Clone, Debug)]
+pub struct ThirFunctionDecl {
+    pub id: FunctionId,
+    pub param_ids: Vec<SymbolId>,
+    pub body: Box<ThirBlock>
 }

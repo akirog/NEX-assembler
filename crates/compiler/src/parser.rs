@@ -45,7 +45,7 @@ impl Parser {
             },
 
             // Items
-            TokenKind::Type | TokenKind::Struct | TokenKind::Enum | TokenKind::Fn => {
+            TokenKind::Type | TokenKind::Struct | TokenKind::Enum | TokenKind::Fn | TokenKind::Impl => {
                 let item = self.parse_item()?;
                 AstStmt::new(
                     item.span,
@@ -102,10 +102,13 @@ impl Parser {
             TokenKind::Fn => {
                 self.parse_function_declaration()?
             },
+            TokenKind::Impl => {
+                self.parse_impl_block()?
+            },
             _ => {
                 return Err(CompilerError::new(
                     token.span,
-                    "Invalid global declaration, expected `struct`, `fn`, `enum`, or `type. If what you wrote is in this list update parse item as it is not implemented yet."
+                    "Invalid global declaration, expected `struct`, `fn`, `enum`, `impl`, or `type`. If what you wrote is in this list update parse item as it is not implemented yet."
                 ));
             }
         };
@@ -211,7 +214,7 @@ impl Parser {
         let condition = self.parse_expression(0)?;
         self.no_struct_literal = false;
 
-        let body = self.parse_body()?;
+        let body = self.parse_block()?;
 
         let mut else_statements = Vec::new();
         while self.accept(TokenKind::Else) {
@@ -222,7 +225,7 @@ impl Parser {
                 None
             };
 
-            let else_body = Box::new(self.parse_body()?);
+            let else_body = Box::new(self.parse_block()?);
             else_statements.push((else_condition, else_body));
         }
 
@@ -243,7 +246,7 @@ impl Parser {
         let condition = self.parse_expression(0)?;
         self.no_struct_literal = false;
 
-        let body = self.parse_body()?;
+        let body = self.parse_block()?;
         Ok(AstExpr::new(
             start_span.extend(self.peek(-1).span),
             AstExprKind::WhileLoop {
@@ -264,7 +267,7 @@ impl Parser {
         let update = self.parse_expression_statement()?; // Parse expression statement skips ; requirement
         self.no_struct_literal = false;
 
-        let body = self.parse_body()?;
+        let body = self.parse_block()?;
 
         Ok(AstExpr::new(
             start_span.extend(self.peek(-1).span),
@@ -280,7 +283,7 @@ impl Parser {
     fn parse_unconditional_loop(&mut self) -> Result<AstExpr, CompilerError> {
         let start_span = self.peek(-1).span;
 
-        let body = self.parse_body()?;
+        let body = self.parse_block()?;
 
         Ok(AstExpr::new(
             start_span.extend(self.peek(-1).span),
@@ -431,24 +434,25 @@ impl Parser {
         } else {
             WrittenType {
                 span: Span::new(0, 0),
-                kind: WrittenTypeKind::Name(NONE_TYPE.to_string())
+                kind: WrittenTypeKind::Identifier(NONE_TYPE.to_string())
             }
         };
 
         let end_span = self.peek(-1).span;
 
         // Body
-        let body = self.parse_body()?;
+        let body = self.parse_block()?;
 
 
         Ok(AstItem::new(
             start_span.extend(end_span),
-            AstItemKind::FunctionDeclaration {
+            AstItemKind::FunctionDeclaration(AstFunctionDecl {
+                span: start_span.extend(end_span),
                 name,
                 ret_type,
                 arguments,
                 body
-            }
+            })
         ))
     }
 
@@ -700,7 +704,7 @@ impl Parser {
             TokenKind::LBrace => {
                 // Quick fix
                 self.position -= 1;
-                let block = self.parse_body()?;
+                let block = self.parse_block()?;
                 Ok(AstExpr::new(
                     block.span,
                     AstExprKind::BlockExpression(Box::new(block))
@@ -835,14 +839,16 @@ impl Parser {
     }
 
 
-    fn parse_body(&mut self) -> Result<AstBlock, CompilerError> {
+    fn parse_block(&mut self) -> Result<AstBlock, CompilerError> {
         let mut statements = Vec::new();
 
         let start_span = self.peek(0).span;
         self.expect(TokenKind::LBrace, "Missing starting '{' for block.")?;
+
         while !matches!(self.peek(0).kind, TokenKind::RBrace) && !self.is_eof() {
             statements.push(self.parse_statement()?);
         }
+
         let end_span = self.peek(0).span;
         self.expect(TokenKind::RBrace, "Missing ending '}'.")?;
 
@@ -899,7 +905,7 @@ impl Parser {
         let start_span = next.span;
         let kind = match &next.kind {
             TokenKind::Identifier(name) => {
-                WrittenTypeKind::Name(name.clone())
+                WrittenTypeKind::Identifier(name.clone())
             },
             TokenKind::Star => {
                 let inner = self.parse_type()?;
@@ -939,14 +945,7 @@ impl Parser {
                     params.push(arg.ty);
                 };
 
-                let ret_type = if self.accept(TokenKind::Arrow) {
-                    self.parse_type()?
-                } else {
-                    WrittenType {
-                        span: Span::new(0, 0),
-                        kind: WrittenTypeKind::Name(NONE_TYPE.to_string())
-                    }
-                };
+                let ret_type = self.parse_fn_return_type()?;
 
                 WrittenTypeKind::FuncPtr {
                     params,
@@ -967,6 +966,94 @@ impl Parser {
             span: start_span.extend(self.peek(-1).span),
             kind,
         })
+    }
+
+
+    fn parse_fn_return_type(&mut self) -> Result<WrittenType, CompilerError> {
+        if self.accept(TokenKind::Arrow) {
+            self.parse_type()
+        } else {
+            Ok(WrittenType {
+                span: Span::new(0, 0),
+                kind: WrittenTypeKind::Identifier(NONE_TYPE.to_string())
+            })
+        }
+    }
+
+
+    fn parse_impl_block(&mut self) -> Result<AstItem, CompilerError> {
+        let start_span = self.peek(0).span;
+         self.expect(TokenKind::Impl, "Expected 'impl' keyword for impl block.")?;
+
+        let type_span = self.peek(0).span;
+        let type_name = self.parse_identifier()?;
+        let written_ty = WrittenType {
+            span: type_span,
+            kind: WrittenTypeKind::Identifier(type_name.clone()),
+        };
+
+        self.expect(TokenKind::LBrace, "Expected '{' for start of impl block.")?;
+
+        let mut impl_functions = Vec::new();
+        while !self.accept(TokenKind::RBrace) {
+            let (impl_fn, is_method) = self.parse_impl_fn(written_ty.clone())?;
+            if is_method {
+                impl_functions.push(impl_fn);
+            } else {
+                return Err(CompilerError::new(self.peek(0).span, "Expected method for impl block."));
+            }
+        }
+
+        Ok(AstItem::new(
+                start_span.extend(self.peek(-1).span),
+            AstItemKind::ImplBlock {
+                type_name,
+                functions: impl_functions,
+            }
+        ))
+    }
+
+
+
+    fn parse_impl_fn(&mut self, self_ty: WrittenType) -> Result<(AstFunctionDecl, bool), CompilerError> {
+        let start_span = self.expect(TokenKind::Fn, "Expected 'fn' keyword for impl function.")?.span;
+
+        let name = self.parse_identifier()?;
+        self.expect(TokenKind::LParen, "Expected '(' for start of function arguments.")?;
+
+        let mut is_method = false;
+        let mut arguments = if self.peek(0).kind == TokenKind::Star &&
+            self.peek(1).kind == TokenKind::Identifier("self".to_string()) {
+            let span = self.peek(0).span;
+            self.consume();
+            self.consume();
+            self.accept(TokenKind::Comma);
+
+            is_method = true;
+
+            vec![WrittenField {
+                span: span.extend(self.peek(-2).span),
+                name: "self".to_string(),
+                ty: self_ty,
+            }]
+        } else {
+            vec![]
+        };
+        arguments.extend(self.parse_fields()?);
+
+        let ret_type = self.parse_fn_return_type()?;
+
+        let body = self.parse_block()?;
+
+        let function_decl = AstFunctionDecl {
+            span: start_span.extend(self.peek(-1).span),
+            name,
+            arguments,
+            ret_type,
+            body,
+        };
+
+        Ok((function_decl, is_method))
     }
 
     fn parse_identifier(&mut self) -> Result<String, CompilerError> {

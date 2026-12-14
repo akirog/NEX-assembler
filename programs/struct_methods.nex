@@ -1,0 +1,34 @@
+fn main() {
+    *(0x08000000 as *[char; 37]) = "Hello world! hello omg hello so much.";
+
+    let instance = MyStruct {
+        lhs: 2,
+        rhs: 3,
+        result: 0,
+    };
+
+    *((0x08000000 + 96 * 4) as *u32) = instance.lhs + '0' as u32;
+    *((0x08000000 + 96 * 5) as *u32) = instance.rhs + '0' as u32;
+    
+    print_result(&instance);
+    //instance.add();
+    loop {};
+}
+
+
+struct MyStruct {
+    lhs: u32,
+    rhs: u32,
+    result: u32,
+}
+
+impl MyStruct {
+    fn print_result(*self) {
+        
+        return;
+    }
+}
+
+fn print_result(selef: *MyStruct) {
+    *((0x08000000 + 96 * 6) as *u32) = selef->rhs + selef->lhs + '0' as u32;
+}

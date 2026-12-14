@@ -72,7 +72,7 @@ impl Compiler {
         let tokens = match result {
             Err(err) => {
                 return Err(format!(
-                    "Unable to tokenize file: \n{}",
+                    "Unable to tokenize file:\n{}",
                     error_printer.print_error(err)
                 ));
             }
@@ -105,7 +105,7 @@ impl Compiler {
         let mut ast_lowerer = lowering_stages::ast_to_hir::AstToHir::new();
         let hir = match ast_lowerer.lower(ast) {
             Err(err) => {
-                return Err(format!("ast -> hir failed on file:\n{}", error_printer.print_error(err)))
+                return Err(format!("ast -> hir failed\n{}", error_printer.print_error(err)))
             }
             Ok(hir) => hir,
         };
@@ -121,7 +121,7 @@ impl Compiler {
         let mut hir_lowerer = lowering_stages::hir_to_thir::HirLowerer::new(ast_lowerer.type_table);
         let mut thir = match hir_lowerer.lower(hir) {
             Err(err) => {
-                return Err(format!("hir -> thir failed on file:\n{}", error_printer.print_error(err)))
+                return Err(format!("hir -> thir failed\n{}", error_printer.print_error(err)))
             }
             Ok(thir) => thir,
         };
@@ -202,10 +202,5 @@ pub fn compile_file(
 ) -> Result<(), String> {
     let compiler = Compiler::new(input_path, output_path, dump_flags);
 
-    if let Err(e) = compiler.compile() {
-        eprintln!("{}", e.to_string().red());
-        return Err(e);
-    }
-
-    Ok(())
+    compiler.compile()
 }

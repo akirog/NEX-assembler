@@ -8,38 +8,56 @@ use std::collections::HashMap;
 
 pub struct AstToHir {
     symbol_table: Vec<HashMap<String, SymbolId>>,
+    function_table: HashMap<String, FunctionId>,
+    fn_id_counter: usize,
     pub type_table: TypeTable,
-    pub main_func: Option<SymbolId>,
+    pub main_func: Option<FunctionId>,
 }
 
 impl<'ast> AstToHir {
     pub fn new() -> Self {
         Self {
             symbol_table: vec![HashMap::new()],
+            function_table: HashMap::new(),
+            fn_id_counter: 0,
             type_table: TypeTable::new(),
             main_func: None,
         }
     }
 
     pub fn lower(&mut self, ast: Vec<AstStmt>) -> Result<Vec<HirStmt>, CompilerError> {
-        // First we collect type definitions in typedef_table and declare the function item names
+        // First, we collect type definitions in typedef_table and declare the function item names
         for stmt in &ast {
             match &stmt.kind {
                 AstStmtKind::Item(item) => {
                     match &item.kind {
-                        AstItemKind::FunctionDeclaration { name, .. } => {
-                            if self.symbol_table.first().unwrap().contains_key(name) {
+                        AstItemKind::FunctionDeclaration(function) => {
+                            if self.symbol_table.first().unwrap().contains_key(&function.name) {
                                 return Err(CompilerError::new(
                                     item.span,
                                     "Cannot declare two functions with the same name."
                                 ))
                             }
 
-                            let id = self.declare_variable(&name);
-                            if name == "main" {
+                            let id = self.declare_function(&function.name);
+                            if function.name == "main" {
                                 self.main_func = Some(id)
                             }
                         },
+                        AstItemKind::ImplBlock { type_name, functions} => {
+                            for function in functions {
+                                let method_name = self.get_method_name(type_name, &function.name);
+
+                                if self.symbol_table.first().unwrap().contains_key(&method_name) {
+                                    return Err(CompilerError::new(
+                                        item.span,
+                                        "Cannot declare two methods with the same name."
+                                    ))
+                                }
+
+                               self.declare_function(&method_name);
+                            }
+                        }
                         _ => { self.register_typedef(*item.clone())?; }
                     }
                 },
@@ -54,21 +72,19 @@ impl<'ast> AstToHir {
             ))
         }
 
-        // Second we create the hir which can now fill out the type table and use function names
+        // Second, we create the hir which can now fill out the type table and use function names
         // Also resolves sizeof(t) to t.get_size()
         let mut hir = Vec::new();
 
         for stmt in ast {
             let lowered = self.lower_stmt(stmt)?;
-            if let Some(lowered) = lowered {
-                hir.push(lowered);
-            }
+            hir.extend(lowered);
         }
 
         Ok(hir)
     }
 
-    fn lower_stmt(&mut self, node: AstStmt) -> Result<Option<HirStmt>, CompilerError> {
+    fn lower_stmt(&mut self, node: AstStmt) -> Result<Vec<HirStmt>, CompilerError> {
         let kind: HirStmtKind = match node.kind {
             AstStmtKind::Assignment { target, value } => {
                 HirStmtKind::Assignment {
@@ -93,12 +109,16 @@ impl<'ast> AstToHir {
                 HirStmtKind::Return { value: if value.is_some() { Some(Box::new(self.lower_expr(*value.unwrap())?)) } else { None } }
             },
             AstStmtKind::Item(item) => {
-                let item = self.lower_item(*item)?;
-                if item.is_none() {
-                    return Ok(None);
-                } else {
-                    HirStmtKind::Item(Box::new(item.unwrap()))
-                }
+                let items = self.lower_item(*item)?;
+
+                let output = items.into_iter()
+                    .map(|item|
+                        HirStmt::new(
+                            item.span,
+                            HirStmtKind::Item(Box::new(item))
+                        )
+                    ).collect();
+                return Ok(output)
             },
             AstStmtKind::Expression(expr) => {
                 HirStmtKind::Expression(Box::new(self.lower_expr(*expr)?))
@@ -125,7 +145,7 @@ impl<'ast> AstToHir {
             }
         };
 
-        Ok(Some(HirStmt::new(node.span, kind)))
+        Ok(vec![HirStmt::new(node.span, kind)])
     }
 
     fn lower_expr(&mut self, node: AstExpr) -> Result<HirExpr, CompilerError> {
@@ -137,7 +157,7 @@ impl<'ast> AstToHir {
                 HirExprKind::Break { value: if value.is_some() { Some(Box::new(self.lower_expr(*value.unwrap())?)) } else { None } }
             },
             AstExprKind::Identifier(name) => {
-                HirExprKind::Identifier(self.resolve_variable(&name, node.span)?)
+                self.resolve_variable(&name, node.span)?
             },
             AstExprKind::AddressOf(expr) => {
                 HirExprKind::AddressOf(Box::new(self.lower_expr(*expr)?))
@@ -291,9 +311,8 @@ impl<'ast> AstToHir {
                 let mut stmts = Vec::with_capacity(2);
                 stmts.push(if_stmt);
                 let lowered_update = self.lower_stmt(*update)?;
-                if let Some(init) = lowered_update {
-                    stmts.push(init);
-                }
+                stmts.extend(lowered_update);
+
                 
 
                 let loop_stmt = HirStmt::new(
@@ -312,9 +331,7 @@ impl<'ast> AstToHir {
                 );
 
                 let mut stmts = Vec::with_capacity(2);
-                if let Some(init) = lowered_init {
-                    stmts.push(init);
-                }
+                stmts.extend(lowered_init);
                 stmts.push(loop_stmt);
 
                 HirExprKind::BlockExpression(
@@ -376,49 +393,109 @@ impl<'ast> AstToHir {
         Ok(HirExpr::new(node.span, kind))
     }
 
-    fn lower_item(&mut self, node: AstItem) -> Result<Option<HirItem>, CompilerError> {
-        let item = match node.kind {
-            AstItemKind::FunctionDeclaration { name, ret_type, arguments, body } => {
-                let mut new_fields = Vec::with_capacity(arguments.len());
-                for arg in &arguments {
-                    let id = self.declare_variable(&arg.name);
-                    new_fields.push(HirWrittenField {
-                        id,
-                        ty: arg.ty.clone(),
-                        span: arg.span,
-                    })
-                }
-
-                let id = self.get_var_id(&name).unwrap();
-
-                let lowered_body = Box::new(self.lower_block(body)?);
-
-                Some(HirItemKind::FunctionDeclaration {
-                    id,
-                    ret_type,
-                    arguments: new_fields,
-                    body: lowered_body,
-                })
+    fn lower_item(&mut self, node: AstItem) -> Result<Vec<HirItem>, CompilerError> {
+        let items = match node.kind {
+            AstItemKind::FunctionDeclaration(function) => {
+                let id = self.get_fn_id(&function.name).unwrap();
+                return match self.lower_fn(function, id) {
+                    Ok(item) => Ok(vec![
+                        HirItem::new(
+                            item.span,
+                            HirItemKind::FunctionDeclaration(item)
+                        )]
+                    ),
+                    Err(e) => Err(e)
+                };
             },
             AstItemKind::StructDefinition { name, fields } => {
                 let definition = StructDefinition::from_written_types(name.clone(), &fields, &mut self.type_table)?;
 
-                self.type_table.define_struct(definition);
-                None
+                let Some(id) = self.type_table.get_struct_id(&definition.name) else {
+                    return Err(CompilerError::new(
+                        node.span,
+                        "Struct definition not found"
+                    ));
+                };
+
+                self.type_table.define_struct(id, definition);
+                vec![]
+            },
+            AstItemKind::ImplBlock { type_name, functions } => {
+                let Some(_struct_id) = self.type_table.get_struct_id(&type_name) else {
+                    return Err(CompilerError::new(
+                        node.span,
+                        "Invalid identifier, not found."
+                    ))
+                };
+
+                let mut method_functions = Vec::new();
+
+
+                for function in functions {
+                    let method_name = self.get_method_name(&type_name, &function.name);
+                    let id = self.declare_function(&method_name);
+
+                    let lowered_function = self.lower_fn(function, id)?;
+                    method_functions.push(HirItem::new(
+                        lowered_function.span,
+                        HirItemKind::FunctionDeclaration(lowered_function)
+                    ));
+                };
+
+                method_functions
             },
             AstItemKind::TypeDeclaration { .. } => {
-                None
+                vec![]
             },
             AstItemKind::EnumDefinition { .. } => {
-                None
+                vec![]
             }
         };
 
-        if let Some(item) = item {
-            Ok(Some(HirItem::new(node.span, item)))
-        } else {
-            Ok(None)
+        Ok(items)
+    }
+
+    fn lower_fn(&mut self, mut function: AstFunctionDecl, id: FunctionId) -> Result<HirFunctionDecl, CompilerError> {
+        let mut new_fields = Vec::with_capacity(function.arguments.len());
+        for arg in &function.arguments {
+            let id = self.declare_variable(&arg.name);
+            new_fields.push(HirWrittenField {
+                id,
+                ty: arg.ty.clone(),
+                span: arg.span,
+            })
         }
+
+        if function.body.statements.is_empty() || !matches!(function.body.statements.last().unwrap().kind, AstStmtKind::Return { .. }) {
+            if match &function.ret_type.kind {
+                WrittenTypeKind::Identifier(name) if name == "void" => false,
+                _ => true,
+            } {
+                return Err(CompilerError::new(
+                    function.span,
+                    "Missing return statement"
+                ))
+            }
+
+            function.body.statements.push(AstStmt::new(
+                Span::new(0, 0),
+                AstStmtKind::Return {
+                    value: None,
+                }
+            ));
+        }
+
+        let lowered_body = Box::new(self.lower_block(function.body)?);
+
+        Ok(
+            HirFunctionDecl {
+                span: function.span,
+                id,
+                ret_type: function.ret_type,
+                arguments: new_fields,
+                body: lowered_body,
+            }
+        )
     }
 
     fn lower_block(&mut self, node: AstBlock) -> Result<HirBlock, CompilerError> {
@@ -426,9 +503,7 @@ impl<'ast> AstToHir {
 
         let mut lowered_stmts = Vec::with_capacity(node.statements.len());
         for stmt in node.statements {
-            if let Some(stmt) = self.lower_stmt(stmt)? {
-                lowered_stmts.push(stmt);
-            }
+            lowered_stmts.extend(self.lower_stmt(stmt)?);
         }
 
         self.pop_scope();
@@ -449,6 +524,18 @@ impl<'ast> AstToHir {
         self.symbol_table.pop();
     }
 
+
+    fn declare_function(&mut self, name: &str) -> FunctionId {
+        let id = FunctionId(self.fn_id_counter);
+        self.fn_id_counter += 1;
+        self.function_table.insert(name.to_string(), id.clone());
+        id
+    }
+
+    fn get_fn_id(&self, name: &str) -> Option<FunctionId> {
+        self.function_table.get(name).cloned()
+    }
+
     fn declare_variable(&mut self, name: &str) -> SymbolId {
         let id = SymbolId(uid::IdU32::<u32>::new());
         self.symbol_table.last_mut().unwrap().insert(name.to_string(), id.clone());
@@ -464,15 +551,22 @@ impl<'ast> AstToHir {
         None
     }
 
-    fn resolve_variable(&mut self, name: &str, span: Span) -> Result<SymbolId, CompilerError> {
+    fn resolve_variable(&mut self, name: &str, span: Span) -> Result<HirExprKind, CompilerError> {
         let symbol_id = self.get_var_id(&name);
-        if symbol_id.is_none() {
-            return Err(CompilerError::new(
-                span,
-                "Invalid identifier, not found."
-            ))
+        if let Some(id) = symbol_id {
+            return Ok(HirExprKind::Identifier(id));
         }
-        Ok(symbol_id.unwrap())
+
+        let func_id = self.get_fn_id(&name);
+        if let Some(id) = func_id {
+            return Ok(HirExprKind::FunctionIdentifier(id));
+        }
+
+
+        Err(CompilerError::new(
+            span,
+            "Invalid identifier, not found."
+        ))
     }
 
 
@@ -482,11 +576,15 @@ impl<'ast> AstToHir {
 
             },
             AstItemKind::StructDefinition { name, .. } => {
-                self.type_table.register_struct(name.clone())
+                self.type_table.register_struct(name.clone());
             },
             _ => {}
         };
 
         Ok(())
+    }
+
+    fn get_method_name(&mut self, parent_ty_name: &str, method_name: &str ) -> String {
+        parent_ty_name.to_string() + "$" + &method_name.to_string()
     }
 }

@@ -7,7 +7,7 @@ use crate::types::*;
 
 pub struct HirLowerer {
     pub type_table: TypeTable,
-    curr_function_ret: Option<TypeId>,
+    curr_function_ret: Option<FunctionSignature>,
 }
 
 
@@ -22,26 +22,26 @@ impl HirLowerer {
     pub fn lower(&mut self, hir: Vec<HirStmt>) -> Result<Vec<ThirStmt>, CompilerError> {
         let mut thir = Vec::new();
 
-        // First resolve function types
+        // First, resolve function types
         for stmt in &hir {
             match &stmt.kind {
                 HirStmtKind::Item(item) => {
                     match &item.kind {
-                        HirItemKind::FunctionDeclaration { id, ret_type, arguments, ..} => {
-                            let mut arg_ids = Vec::with_capacity(arguments.len());
-                            for arg in arguments {
+                        HirItemKind::FunctionDeclaration( function ) => {
+                            let mut arg_ids = Vec::with_capacity(function.arguments.len());
+                            for arg in &function.arguments {
                                 let arg_id = self.type_table.get_written_type_id(&arg.ty);
                                 arg_ids.push(arg_id?);
                             }
 
-                            let ret_ty = self.type_table.get_written_type_id(ret_type)?;
+                            let ret_ty = self.type_table.get_written_type_id(&function.ret_type)?;
 
-                            let ty = self.type_table.get_type_kind_id( &TypeKind::Function {
+                            let ty = FunctionSignature {
                                 ret_ty,
                                 params: arg_ids,
-                            });
+                            };
 
-                            self.type_table.register_symbol_type(id, &ty);
+                            self.type_table.register_function_type(&function.id, ty);
                         },
                     }
                 },
@@ -100,7 +100,12 @@ impl HirLowerer {
                     (None, self.type_table.get_type_kind_id(&TypeKind::None))
                 };
 
-                let curr_ret_type = self.curr_function_ret.unwrap_or(self.type_table.get_type_kind_id(&TypeKind::None));
+                let curr_signature = &self.curr_function_ret;
+                let curr_ret_type = match curr_signature {
+                    Some(curr_signature) => curr_signature.ret_ty,
+                    None => self.type_table.get_type_kind_id(&TypeKind::None)
+                };
+
                 if ty != curr_ret_type {
                     return Err(CompilerError::new(
                         stmt.span, &format!("\
@@ -220,6 +225,17 @@ impl HirLowerer {
                     ThirExprKind::Identifier(id)
                 )
             },
+            HirExprKind::FunctionIdentifier(id) => {
+                let _signature = self.type_table.get_fn_signature(&id);
+                let ty = self.type_table.get_type_kind_id(&TypeKind::Function(id));
+
+                (
+                    Type {
+                        id: ty,
+                    },
+                    ThirExprKind::FunctionIdentifier(id)
+                )
+            }
             HirExprKind::StructLiteral { name, mut fields } => {
                 let Some(struct_id) = self.type_table.get_struct_id(&name) else {
                     return Err(CompilerError::new(
@@ -371,6 +387,23 @@ impl HirLowerer {
                                 )
                             )
                         }
+                    }
+                    TypeKind::Pointer(id) => {
+                        return Err(match self.type_table.get_type(&id) {
+                            TypeKind::Struct(_) => {
+                                CompilerError::new(
+                                    left.span,
+                                    "\
+                                    Invalid member access, left type is not a struct.\n\
+                                    Did you mean left->member?\
+                                    "
+                                )
+                            }
+                            _ => CompilerError::new(
+                                left.span,
+                                "Invalid member access, left type is not a struct"
+                            )
+                        })
 
                     }
                     _ => return Err(
@@ -565,19 +598,20 @@ impl HirLowerer {
                 )
             },
             HirExprKind::FunctionCall { function, arguments } => {
-                let function = self.lower_expr(*function)?;
                 let mut lowered_arguments = Vec::with_capacity(arguments.len());
 
-                let (ret_ty, arg_types) = match self.type_table.get_type(&function.ty.id) {
-                    TypeKind::Function { ret_ty, params } => (ret_ty.clone(), params),
-                    TypeKind::FuncPtr { ret_ty, params } => (ret_ty.clone(), params),
+                let function = self.lower_expr(*function)?;
+
+                let signature = match self.type_table.get_type(&function.ty.id) {
+                    TypeKind::Function(id) => self.type_table.get_fn_signature(&id).clone(),
+                    TypeKind::FuncPtr(sig) => sig,
                     _ => { return Err(CompilerError::new(
                         function.span,
                         "Cannot call var of this type"
                     ))}
                 };
 
-                if arg_types.len() != arguments.len() {
+                if signature.params.len() != arguments.len() {
                     return Err(CompilerError::new(
                         function.span,
                         "Wrong param count in function call"
@@ -589,11 +623,11 @@ impl HirLowerer {
                     let arg_span = arg.span.clone();
                     let mut lowered_arg = self.lower_expr(arg)?;
 
-                    let result = self.try_coerce(&mut lowered_arg, arg_types[i]);
+                    let result = self.try_coerce(&mut lowered_arg, signature.params[i]);
                     if result.is_err() {
                         return Err(CompilerError::new(
                             arg_span,
-                            &format!("Could not coerce types {} and {}", self.type_table.type_as_string(&lowered_arg.ty.id), self.type_table.type_as_string(&arg_types[i]))
+                            &format!("Could not coerce types {} and {}", self.type_table.type_as_string(&lowered_arg.ty.id), self.type_table.type_as_string(&signature.params[i]))
                         ))
                     }
 
@@ -604,9 +638,9 @@ impl HirLowerer {
 
                 (
                     Type {
-                        id: ret_ty
+                        id: signature.ret_ty
                     },
-                    ThirExprKind::FunctionCall { function: Box::new(function), arguments: lowered_arguments }
+                    ThirExprKind::FunctionCall { function: Box::new(function), arguments: lowered_arguments, function_signature: signature }
                 )
             },
             HirExprKind::TypeCast { new_type, expr } => {
@@ -632,18 +666,18 @@ impl HirLowerer {
 
     fn lower_item(&mut self, item: HirItem) -> Result<ThirItem, CompilerError> {
         let kind = match item.kind {
-            HirItemKind::FunctionDeclaration { id, ret_type, arguments, body } => {
-                let mut param_types = Vec::with_capacity(arguments.len());
-                let mut param_ids = Vec::with_capacity(arguments.len());
+            HirItemKind::FunctionDeclaration(function) => {
+                let mut param_types = Vec::with_capacity(function.arguments.len());
+                let mut param_ids = Vec::with_capacity(function.arguments.len());
 
-                for arg in &arguments {
+                for arg in &function.arguments {
                     let arg_ty = self.type_table.get_written_type_id(&arg.ty)?;
                     self.type_table.register_symbol_type(&arg.id, &arg_ty);
                     param_types.push(arg_ty);
                     param_ids.push(arg.id.clone());
                 }
 
-                let ret_ty = self.type_table.get_written_type_id(&ret_type)?;
+                let ret_ty = self.type_table.get_written_type_id(&function.ret_type)?;
                 if self.type_table.is_aggregate(&ret_ty) {
                     return Err(CompilerError::new(
                         item.span,
@@ -651,23 +685,23 @@ impl HirLowerer {
                     ))
                 }
 
-                self.curr_function_ret = Some(ret_ty);
-
-                let type_kind = TypeKind::Function {
+                let signature = FunctionSignature {
                     ret_ty,
                     params: param_types,
                 };
 
-                let type_id = self.type_table.get_type_kind_id(&type_kind);
-                self.type_table.register_symbol_type(&id, &type_id);
 
-                let body = Box::new(self.lower_block(*body)?);
+                self.curr_function_ret = Some(signature.clone());
+
+                self.type_table.register_function_type(&function.id, signature);
+
+                let body = Box::new(self.lower_block(*function.body)?);
 
                 self.curr_function_ret = None;
 
-                ThirItemKind::FunctionDeclaration {
-                    id, param_ids, ty: type_id, body
-                }
+                ThirItemKind::FunctionDeclaration(ThirFunctionDecl{
+                    id: function.id, param_ids, body
+                })
             }
         };
 

@@ -54,7 +54,7 @@ impl Display for WrittenType {
 
 #[derive(Clone)]
 pub enum WrittenTypeKind {
-    Name(String),
+    Identifier(String),
     Pointer(Box<WrittenType>),
     Slice(Box<WrittenType>),
     Array { ty: Box<WrittenType>, length: usize },
@@ -65,7 +65,7 @@ pub enum WrittenTypeKind {
 impl Debug for WrittenTypeKind {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
-            WrittenTypeKind::Name(name) => { write!(f, "{}", name) }
+            WrittenTypeKind::Identifier(name) => { write!(f, "{}", name) }
             WrittenTypeKind::Pointer(inner) => { write!(f, "*{}", inner.kind) }
             WrittenTypeKind::Slice(inner) => { write!(f, "[{}]", inner.kind) }
             WrittenTypeKind::Array { ty: inner_type, length } => { write!(f, "[{}; {:?}]", inner_type.kind, length) }

@@ -4,7 +4,7 @@ use crate::ir::mir::*;
 use crate::ir::operations::{ImmOperation, Operation};
 use crate::ir::thir::*;
 use crate::types::type_table::TypeTable;
-use crate::types::{TypeId, TypeKind};
+use crate::types::{FunctionSignature, TypeId, TypeKind};
 use std::cmp::max;
 use std::collections::HashMap;
 
@@ -14,7 +14,6 @@ pub struct ThirLowerer<'a> {
     var_offsets: HashMap<SymbolId, u32>,
     frame_size: u32,
     total_frame_size: u32,
-    function_names: Vec<SymbolId>,
     reg_manager: RegisterManager,
     label_count: u32,
     loop_label_stack: Vec<String>,
@@ -29,7 +28,6 @@ impl<'a> ThirLowerer<'a> {
             var_offsets: HashMap::new(),
             frame_size: 0,
             total_frame_size: 0,
-            function_names: Vec::new(),
             reg_manager: RegisterManager::new(),
             label_count: 0,
             loop_break_stack: Vec::new(),
@@ -44,21 +42,8 @@ impl<'a> ThirLowerer<'a> {
             match &stmt.kind {
                 ThirStmtKind::Item(item) => {
                     match &item.kind {
-                        ThirItemKind::FunctionDeclaration { id, .. } => {
-                            self.function_names.push(id.clone());
-                        }
-                    }
-                },
-                _ => {}
-            }
-        }
-
-        for stmt in &thir {
-            match &stmt.kind {
-                ThirStmtKind::Item(item) => {
-                    match &item.kind {
-                        ThirItemKind::FunctionDeclaration { id, param_ids, ty, body } => {
-                            mir.push(MirStmt::Block(Box::new(self.lower_function(id, param_ids, ty, body))));
+                        ThirItemKind::FunctionDeclaration(function) => {
+                            mir.push(MirStmt::Block(Box::new(self.lower_function(function))));
                         }
                     }
                 },
@@ -69,14 +54,15 @@ impl<'a> ThirLowerer<'a> {
         mir
     }
 
-    fn lower_function(&mut self, id: &SymbolId, param_ids: &Vec<SymbolId>, ty: &TypeId, body: &ThirBlock) -> MirBlock {
+    fn lower_function(&mut self, function: &ThirFunctionDecl) -> MirBlock {
         self.enter_scope();
         let mut instructions = Vec::new();
 
-        let TypeKind::Function { params: param_types, .. } = self.type_table.get_type(ty) else { panic!("Expected function type") };
+        let signature = self.type_table.get_fn_signature(&function.id);
+        let param_types = &signature.params;
 
         let mut destinations = Vec::with_capacity(param_types.len());
-        for (param_type, id) in param_types.iter().zip(param_ids) {
+        for (param_type, id) in param_types.iter().zip(&function.param_ids) {
             let param_size = self.type_table.get_type_size(param_type);
             self.frame_size += param_size as u32;
 
@@ -88,7 +74,7 @@ impl<'a> ThirLowerer<'a> {
         self.total_frame_size = self.frame_size;
 
 
-        let param_slots = self.get_function_param_slots(ty);
+        let param_slots = self.get_function_param_slots(&signature);
         let mut reg_arg_destinations = Vec::new();
         for (i, slot) in param_slots.iter().enumerate() {
             let dest: u32 = destinations[i];
@@ -128,17 +114,17 @@ impl<'a> ThirLowerer<'a> {
             }
         }
 
-         instructions.extend(self.lower_block(body));
+         instructions.extend(self.lower_block(&function.body));
         self.pop_scope();
 
         let size = self.total_frame_size;
         self.total_frame_size = 0;
         self.frame_size = 0;
 
-        assert_eq!(self.reg_manager.used_regs.len(), 0, "Unfreed registers found. {}", body.pretty_print(self.type_table));
+        assert_eq!(self.reg_manager.used_regs.len(), 0, "Unfreed registers found. {}", function.body.pretty_print(self.type_table));
 
         MirBlock {
-            label: format!("function_{}", id),
+            label: format!("{}", function.id.get_label()),
             instructions,
             size,
             reg_args: reg_arg_destinations
@@ -533,10 +519,6 @@ impl<'a> ThirLowerer<'a> {
                 MirValue::Const(Constant::Number(*value as u32))
             },
             ThirExprKind::Identifier(id) => {
-                if self.function_names.contains(id) {
-                    return MirValue::Const(Constant::Label(format!("function_{}", id)))
-                }
-
                 if self.type_table.is_aggregate(&expr.ty.id) {
                     panic!("Aggregate in expression");
                 }
@@ -549,13 +531,12 @@ impl<'a> ThirLowerer<'a> {
                     byte
                 }
             },
-            ThirExprKind::FunctionCall { function, arguments } => {
-                // Find out how much to increment sp by for overflow args
-                let TypeKind::Function { params: param_types, .. } = self.type_table.get_type(&function.ty.id)
-                else { panic!("Expected function type for function call") };
-
+            ThirExprKind::FunctionIdentifier(id) => {
+                MirValue::Const(Constant::Label(id.get_label()))
+            },
+            ThirExprKind::FunctionCall { function, arguments, function_signature: signature } => {
                 let mut total_sp_increment = 0;
-                for param_type in param_types {
+                for param_type in &signature.params {
                     if self.type_table.is_aggregate(&param_type) {
                         total_sp_increment += self.type_table.get_type_size(&param_type);
                     }
@@ -566,7 +547,7 @@ impl<'a> ThirLowerer<'a> {
                 ));
 
                 // Put arguments in their slots
-                let arg_slots = self.get_function_param_slots(&function.ty.id);
+                let arg_slots = self.get_function_param_slots(&signature);
                 let mut reg_arg_locations = Vec::new();
                 for (arg, slot) in arguments.iter().zip(arg_slots) {
                     match slot {
@@ -798,11 +779,8 @@ impl<'a> ThirLowerer<'a> {
         Address::BasePointerOffset(self.var_offsets[symbol] as i32)
     }
 
-    fn get_function_param_slots(&self, fn_type: &TypeId) -> Vec<ParamSlot> {
-        let arg_types = match self.type_table.get_type(fn_type) {
-            TypeKind::Function { params, .. } => params,
-            _ => panic!("Unexpected type given, not function type")
-        };
+    fn get_function_param_slots(&self, function_signature: &FunctionSignature) -> Vec<ParamSlot> {
+        let arg_types = &function_signature.params;
 
         let mut sp_offset = 0;
         let mut arg_counter = 0;

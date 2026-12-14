@@ -1,5 +1,4 @@
 use crate::errors::Span;
-use crate::ir::hir::SymbolId;
 use crate::ir::hir::block::HirBlock;
 use crate::types::written_type::*;
 use std::fmt::{Debug, Display, Formatter};
@@ -20,8 +19,8 @@ impl Debug for HirItem {
 impl Display for HirItem {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match &self.kind {
-            HirItemKind::FunctionDeclaration { id, ret_type, arguments, body } => {
-                write!(f, "fn {:?}({:?}) -> {} {}", id, arguments, ret_type.kind, body)
+            HirItemKind::FunctionDeclaration(function) => {
+                write!(f, "{}", function)
             },
         }
     }
@@ -39,10 +38,36 @@ impl HirItem {
 #[derive(Clone)]
 pub enum HirItemKind {
     /// A function declaration
-    FunctionDeclaration {
-        id: SymbolId,
-        ret_type: WrittenType,
-        arguments: Vec<HirWrittenField>,
-        body: Box<HirBlock>
-    },
+    FunctionDeclaration(HirFunctionDecl),
+}
+
+
+#[derive(Clone, Copy, Debug, Hash, Eq, PartialEq)]
+pub struct FunctionId(pub usize);
+
+impl Display for FunctionId {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "fn_id_{}", self.0)
+    }
+}
+
+impl FunctionId {
+    pub fn get_label(&self) -> String {
+        format!("{}", self)
+    }
+}
+
+#[derive(Clone)]
+pub struct HirFunctionDecl {
+    pub span: Span,
+    pub id: FunctionId,
+    pub ret_type: WrittenType,
+    pub arguments: Vec<HirWrittenField>,
+    pub body: Box<HirBlock>
+}
+
+impl Display for HirFunctionDecl {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "fn {:?}({:?}) -> {} {}", self.id, self.arguments, self.ret_type.kind, self.body)
+    }
 }

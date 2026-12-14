@@ -1,5 +1,5 @@
 use crate::errors::Span;
-use crate::ir::hir::SymbolId;
+use crate::ir::hir::{FunctionId, SymbolId};
 use crate::ir::operations::*;
 use crate::ir::thir::ThirBlock;
 use crate::types::resolved_type::*;
@@ -40,6 +40,9 @@ pub enum ThirExprKind {
     /// An identifier
     Identifier(SymbolId),
 
+    /// A function
+    FunctionIdentifier(FunctionId),
+
     /// A binary operation between two expressions
     BinaryOp { left: Box<ThirExpr>, operation: Operation, right: Box<ThirExpr> },
 
@@ -72,7 +75,7 @@ pub enum ThirExprKind {
     },
 
     /// Function call
-    FunctionCall { function: Box<ThirExpr>, arguments: Vec<ThirExpr> },
+    FunctionCall { function: Box<ThirExpr>, arguments: Vec<ThirExpr>, function_signature: FunctionSignature },
 
     /// Index expression
     IndexAccess { left: Box<ThirExpr>, index: Box<ThirExpr> },
@@ -118,7 +121,8 @@ impl ThirExpr {
                 format!("[{}]", element_strings.join(", "))
             }
 
-            ThirExprKind::Identifier(symbol_id) => format!("id{}", symbol_id.0),
+            ThirExprKind::Identifier(symbol_id) => format!("{}", symbol_id),
+            ThirExprKind::FunctionIdentifier(function_id) => format!("{}", function_id),
 
             ThirExprKind::BinaryOp { left, operation, right } => format!(
                 "({} {} {})",
@@ -145,7 +149,7 @@ impl ThirExpr {
                 format!("({} coerced to {})", expr.pretty_print(type_table), type_table.type_as_string(new_type))
             }
 
-            ThirExprKind::FunctionCall { function, arguments } => {
+            ThirExprKind::FunctionCall { function, arguments, .. } => {
                 let argument_strings: Vec<String> = arguments
                     .iter()
                     .map(|argument| argument.pretty_print(type_table))

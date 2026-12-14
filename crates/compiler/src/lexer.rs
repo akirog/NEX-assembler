@@ -55,6 +55,7 @@ pub enum TokenKind {
     Arrow,      // ->
     Let,
     Fn,
+    Impl,
     Number(i32),
     String(String),
     Char(char),
@@ -300,27 +301,28 @@ impl<'a> Lexer<'a> {
 
                 let span = start_span.extend(self.get_curr_span());
 
-                match name.to_lowercase().as_str() {
-                    "let" =>        Ok(Some(Token { span, kind: TokenKind::Let })),
-                    "fn" =>         Ok(Some(Token { span, kind: TokenKind::Fn })),
-                    "true" =>       Ok(Some(Token { span, kind: TokenKind::Bool(true) })),
-                    "false" =>      Ok(Some(Token { span, kind: TokenKind::Bool(false) })),
-                    "type" =>       Ok(Some(Token { span, kind: TokenKind::Type })),
-                    "struct" =>     Ok(Some(Token { span, kind: TokenKind::Struct })),
-                    "enum" =>       Ok(Some(Token { span, kind: TokenKind::Enum })),
-                    "if" =>         Ok(Some(Token { span, kind: TokenKind::If })),
-                    "else" =>       Ok(Some(Token { span, kind: TokenKind::Else })),
-                    "for" =>        Ok(Some(Token { span, kind: TokenKind::For })),
-                    "while" =>      Ok(Some(Token { span, kind: TokenKind::While })),
-                    "loop" =>       Ok(Some(Token { span, kind: TokenKind::Loop })),
-                    "return" =>     Ok(Some(Token { span, kind: TokenKind::Return })),
-                    "break" =>      Ok(Some(Token { span, kind: TokenKind::Break })),
-                    "continue" =>   Ok(Some(Token { span, kind: TokenKind::Continue })),
-                    "as" =>         Ok(Some(Token { span, kind: TokenKind::As })),
-                    "__asm" =>      Ok(Some(Token { span, kind: TokenKind::Asm })),
+                Ok(Some(Token { span, kind: match name.to_lowercase().as_str() {
+                    "let" =>        TokenKind::Let,
+                    "fn" =>         TokenKind::Fn,
+                    "impl" =>       TokenKind::Impl,
+                    "true" =>       TokenKind::Bool(true),
+                    "false" =>      TokenKind::Bool(false),
+                    "type" =>       TokenKind::Type,
+                    "struct" =>     TokenKind::Struct,
+                    "enum" =>       TokenKind::Enum,
+                    "if" =>         TokenKind::If,
+                    "else" =>       TokenKind::Else,
+                    "for" =>        TokenKind::For,
+                    "while" =>      TokenKind::While,
+                    "loop" =>       TokenKind::Loop,
+                    "return" =>     TokenKind::Return,
+                    "break" =>      TokenKind::Break,
+                    "continue" =>   TokenKind::Continue,
+                    "as" =>         TokenKind::As,
+                    "__asm" =>      TokenKind::Asm,
 
-                    _ => Ok(Some(Token { span, kind: TokenKind::Identifier(name) }))
-                }
+                    _ => TokenKind::Identifier(name)
+                }}))
             }
             '"' => {
                 let mut string = String::new();

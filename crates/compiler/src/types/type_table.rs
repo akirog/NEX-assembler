@@ -1,7 +1,7 @@
 use crate::errors::CompilerError;
-use crate::ir::hir::SymbolId;
+use crate::ir::hir::{FunctionId, SymbolId};
 use crate::types::struct_definition::{StructDefinition, StructId, StructLayout};
-use crate::types::{TypeId, TypeKind, WrittenType, WrittenTypeKind};
+use crate::types::{FunctionSignature, TypeId, TypeKind, WrittenType, WrittenTypeKind};
 use std::collections::HashMap;
 
 #[derive(Debug, Default)]
@@ -9,12 +9,11 @@ pub struct TypeTable {
     pub types: HashMap<TypeId, TypeKind>,
     reverse_types: HashMap<TypeKind, TypeId>,
     symbol_table: HashMap<SymbolId, TypeId>,
+    function_table: HashMap<FunctionId, FunctionSignature>,
     substitutions: Vec<Option<TypeId>>,
 
-    struct_names: HashMap<String, StructId>,
-    structs: Vec<StructDefinition>,
-
-    undeclared_structs: HashMap<String, usize>,
+    struct_table: HashMap<String, StructId>,
+    struct_info: Vec<StructInfo>,
 }
 
 impl TypeTable {
@@ -23,12 +22,11 @@ impl TypeTable {
             types: HashMap::new(),
             reverse_types: HashMap::new(),
             symbol_table: HashMap::new(),
+            function_table: HashMap::new(),
             substitutions: Vec::new(),
 
-            struct_names: HashMap::new(),
-            structs: Vec::new(),
-
-            undeclared_structs: HashMap::new(),
+            struct_table: HashMap::new(),
+            struct_info: Vec::new(),
         }
     }
 
@@ -37,26 +35,32 @@ impl TypeTable {
     }
 
 
-    pub fn register_struct(&mut self, name: String) {
-        let idx = self.substitutions.len();
-        self.substitutions.push(None);
-        self.undeclared_structs.insert(name, idx);
+    pub fn register_struct(&mut self, name: String) -> StructId {
+        let idx = self.struct_info.len();
+        let id = StructId ( idx );
+        self.struct_info.push(StructInfo {
+            definition: StructDefinition::empty(name.clone()),
+            methods: StructMethods::new()
+        });
+        self.struct_table.insert(name, id);
+        id
     }
 
-    pub fn define_struct(&mut self, definition: StructDefinition) -> TypeId {
-        let name = definition.name.clone();
-
-        let id = StructId( self.structs.len() );
-        self.struct_names.insert(definition.name.clone(), id);
-        self.structs.push(definition);
+    /// Must be used after register_struct
+    pub fn define_struct(&mut self, id: StructId, definition: StructDefinition) -> TypeId {
+        self.struct_info[id.0].definition = definition;
 
         let kind = TypeKind::Struct(id);
         let id =self.get_type_kind_id(&kind);
 
-        let substitute_idx = self.undeclared_structs.get(&name).unwrap();
-        self.substitutions[*substitute_idx] = Some(id);
-
         id
+    }
+
+    pub fn add_struct_methods(&mut self, id: StructId, methods: Vec<(String, FunctionId)>) {
+        for (method_name, method_id) in methods {
+            let methods = &mut self.struct_info[id.0].methods;
+            methods.method_names.insert(method_name, method_id);
+        }
     }
 
     pub fn get_struct_type_id(&mut self, id: StructId) -> TypeId {
@@ -64,20 +68,28 @@ impl TypeTable {
     }
 
     pub fn get_struct_id(&self, name: &str) -> Option<StructId> {
-        self.struct_names.get(name).cloned()
+        self.struct_table.get(name).cloned()
     }
 
     pub fn get_struct_definition(&self, id: StructId) -> &StructDefinition {
-        &self.structs[id.0]
+        &self.struct_info[id.0].definition
+    }
+
+    pub fn get_struct_methods(&self, id: StructId) -> &StructMethods {
+        &self.struct_info[id.0].methods
     }
 
     pub fn register_symbol_type(&mut self, id: &SymbolId, type_id: &TypeId) {
         self.symbol_table.insert(id.clone(), type_id.clone());
     }
 
+    pub fn register_function_type(&mut self, id: &FunctionId, signature: FunctionSignature) {
+        self.function_table.insert(id.clone(), signature);
+    }
+
     pub fn get_written_type_id(&mut self, ty: &WrittenType) -> Result<TypeId, CompilerError> {
         let type_id = match &ty.kind {
-            WrittenTypeKind::Name(name) => {
+            WrittenTypeKind::Identifier(name) => {
                 let type_kind = match name.as_str() {
                     "u8" => TypeKind::U8,
                     "u32" => TypeKind::U32,
@@ -87,10 +99,8 @@ impl TypeTable {
                     "char" => TypeKind::Char,
                     "void" => TypeKind::None,
                     _ => {
-                        if self.struct_names.contains_key(name) {
-                            TypeKind::Struct(self.struct_names[name])
-                        } else if self.undeclared_structs.contains_key(name) {
-                            TypeKind::Unresolved(self.undeclared_structs[name])
+                        if self.struct_table.contains_key(name) {
+                            TypeKind::Struct(self.struct_table[name])
                         } else {
                             return Err(CompilerError::new(
                                 ty.span,
@@ -133,10 +143,10 @@ impl TypeTable {
                     param_ids.push(self.get_written_type_id(&param)?);
                 };
 
-                let type_kind = TypeKind::FuncPtr {
+                let type_kind = TypeKind::FuncPtr(FunctionSignature{
                     ret_ty: ret_ty_id,
                     params: param_ids,
-                };
+                });
 
                 self.get_type_kind_id(&type_kind)
             }
@@ -254,7 +264,7 @@ impl TypeTable {
 
 
     pub fn get_struct_layout(&self, ty: &StructId) -> StructLayout {
-        let struct_definition = &self.structs[ty.0];
+        let struct_definition = &self.struct_info[ty.0];
 
 
         let mut offsets = Vec::new();
@@ -262,7 +272,7 @@ impl TypeTable {
         let mut sizes = Vec::new();
 
         let mut offset = 0;
-        for ty in &struct_definition.field_types {
+        for ty in &struct_definition.definition.field_types {
             let size = self.get_type_size(ty);
             offsets.push(offset);
             types.push(*ty);
@@ -275,6 +285,10 @@ impl TypeTable {
             types,
             sizes
         )
+    }
+
+    pub fn get_fn_signature(&self, id: &FunctionId) -> &FunctionSignature {
+        &self.function_table[id]
     }
 
     pub fn get_type(&self, ty: &TypeId) -> TypeKind {
@@ -302,8 +316,8 @@ impl TypeTable {
                 layout.sizes.iter().sum()
             },
             TypeKind::Pointer(_) => USIZE,
-            TypeKind::Slice(_) => 2*USIZE,
-            TypeKind::FuncPtr {..} => USIZE,
+            TypeKind::Slice(_) => 2 * USIZE,
+            TypeKind::FuncPtr { .. } => USIZE,
             _ => {
                 panic!("Attempted to get size of type \n{}", self.type_as_string(&ty));
             },
@@ -341,22 +355,34 @@ impl TypeTable {
                 format!("[{}; {}]", self.type_as_string(&element_type), length)
             }
 
-            TypeKind::FuncPtr { ret_ty: return_type, params: parameter_types }
-            | TypeKind::Function { ret_ty: return_type, params: parameter_types } => {
+            TypeKind::FuncPtr(FunctionSignature{ ret_ty: return_type, params: parameter_types }) => {
                 let parameter_strings: Vec<String> = parameter_types
+                    .iter()
+                    .map(|parameter_type| self.type_as_string(parameter_type))
+                    .collect();
+                format!(
+                    "fnPtr({}) -> {}",
+                    parameter_strings.join(", "),
+                    self.type_as_string(&return_type)
+                )
+            }
+            TypeKind::Function(id) => {
+                let sig = self.get_fn_signature(&id);
+
+                let parameter_strings: Vec<String> = sig.params
                     .iter()
                     .map(|parameter_type| self.type_as_string(parameter_type))
                     .collect();
                 format!(
                     "fn({}) -> {}",
                     parameter_strings.join(", "),
-                    self.type_as_string(&return_type)
+                    self.type_as_string(&sig.ret_ty)
                 )
             }
 
             TypeKind::Struct(struct_id) => {
-                let definition = &self.structs[struct_id.0];
-                let name = &definition.name;
+                let definition = &self.struct_info[struct_id.0];
+                let name = &definition.definition.name;
                 format!("{name}", )
             }
 
@@ -397,39 +423,30 @@ impl TypeTable {
             },
             TypeKind::Struct(struct_id) => {
                 // Take the field types vec, replacing it with an empty one as we are going to refill it anyway, avoids cloning.
-                let field_types = std::mem::take(&mut self.structs[struct_id.0].field_types);
+                let field_types = std::mem::take(&mut self.struct_info[struct_id.0].definition.field_types);
                 let mut new_types = Vec::new();
 
                 for field_type in field_types {
                     new_types.push(self.resolve_type(field_type)?);
                 }
 
-                self.structs[struct_id.0].field_types = new_types;
+                self.struct_info[struct_id.0].definition.field_types = new_types;
                 ty
             },
-            TypeKind::FuncPtr { ret_ty, params } => {
+            TypeKind::FuncPtr(FunctionSignature{ ret_ty, params }) => {
                 let mut new_params = Vec::with_capacity(params.len());
                 for param in params {
                     new_params.push(self.resolve_type(param)?);
                 }
 
-                let kind = TypeKind::FuncPtr {
+                let kind = TypeKind::FuncPtr(FunctionSignature{
                     ret_ty: self.resolve_type(ret_ty)?,
                     params: new_params
-                };
+                });
                 self.get_type_kind_id(&kind)
             },
-            TypeKind::Function { ret_ty, params } => {
-                let mut new_params = Vec::with_capacity(params.len());
-                for param in params {
-                    new_params.push(self.resolve_type(param)?);
-                }
-
-                let kind = TypeKind::Function {
-                    ret_ty: self.resolve_type(ret_ty)?,
-                    params: new_params
-                };
-                self.get_type_kind_id(&kind)
+            TypeKind::Function(id) => {
+                self.get_type_kind_id(&TypeKind::Function(id))
             },
             TypeKind::Bool => ty,
             TypeKind::Char => ty,
@@ -440,5 +457,25 @@ impl TypeTable {
             TypeKind::None => ty,
             TypeKind::Error => return None,
         })
+    }
+}
+
+
+#[derive(Debug)]
+struct StructInfo {
+    definition: StructDefinition,
+    methods: StructMethods,
+}
+
+#[derive(Debug)]
+pub struct StructMethods {
+    method_names: HashMap<String, FunctionId>,
+}
+
+impl StructMethods {
+    pub fn new() -> Self {
+        Self {
+            method_names: HashMap::new(),
+        }
     }
 }

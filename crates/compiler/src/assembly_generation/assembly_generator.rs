@@ -1,4 +1,4 @@
-use crate::ir::hir::SymbolId;
+use crate::ir::hir::FunctionId;
 use crate::ir::mir::*;
 
 pub struct AssemblyGenerator {
@@ -12,11 +12,11 @@ impl AssemblyGenerator {
         }
     }
 
-    pub fn generate(&mut self, mir: Vec<MirStmt>, entry_func: &SymbolId) -> &Vec<String> {
+    pub fn generate(&mut self, mir: Vec<MirStmt>, entry_func: &FunctionId) -> &Vec<String> {
         // Init of program
         self.assembly.push("mov bp 0x100000".to_string());
         self.assembly.push("mov sp, bp".to_string());
-        self.assembly.push(format!("j function_{}", entry_func));
+        self.assembly.push(format!("j {}", entry_func.get_label()));
 
         for stmt in &mir {
             self.generate_stmt(stmt);

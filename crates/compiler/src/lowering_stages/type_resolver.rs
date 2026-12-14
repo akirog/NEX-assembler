@@ -74,7 +74,8 @@ impl<'type_table> TypeResolver<'type_table> {
             | ThirExprKind::String(_)
             | ThirExprKind::Char(_)
             | ThirExprKind::Bool(_)
-            | ThirExprKind::Identifier(_) => {}
+            | ThirExprKind::Identifier(_)
+            | ThirExprKind::FunctionIdentifier(_) => {}
 
 
             ThirExprKind::AddressOf(expr) => {
@@ -117,7 +118,7 @@ impl<'type_table> TypeResolver<'type_table> {
                 self.resolve_expr(expr)?;
             }
 
-            ThirExprKind::FunctionCall { function, arguments } => {
+            ThirExprKind::FunctionCall { function, arguments, .. } => {
                 self.resolve_expr(function)?;
                 for argument in arguments {
                     self.resolve_expr(argument)?;
@@ -156,8 +157,8 @@ impl<'type_table> TypeResolver<'type_table> {
 
     fn resolve_item(&mut self, item: &mut ThirItem) -> Result<(), CompilerError> {
         match &mut item.kind {
-            ThirItemKind::FunctionDeclaration { body, .. } => {
-                self.resolve_block(body)?;
+            ThirItemKind::FunctionDeclaration(function) => {
+                self.resolve_block(function.body.as_mut())?;
             }
         }
 

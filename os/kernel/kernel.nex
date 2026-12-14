@@ -97,7 +97,7 @@ asm (
 fn start_shell() {
     let current_entry_buffer: [char; 24];
     let current_entry_name: [char];
-    let shell_name = "shell";
+    let shell_name = "struct_methods";
 
 
     for let index = 0; index < 5; index += 1 {

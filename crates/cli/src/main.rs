@@ -8,6 +8,7 @@ extern crate filesystem_builder;
 use clap::builder::styling::AnsiColor;
 use clap::builder::Styles;
 use clap::{Args, Parser, Subcommand};
+use colored::Colorize;
 use crossterm::style::Stylize;
 
 const STYLES: Styles = Styles::styled()
@@ -98,7 +99,7 @@ fn main() -> std::process::ExitCode {
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("error: {e}");
+            eprintln!("{}", Colorize::red(format!("error: {}", e).as_str()));
             std::process::ExitCode::FAILURE
         }
     }
