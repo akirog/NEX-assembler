@@ -54,7 +54,7 @@ impl Compiler {
     }
 
     fn compile(&self) -> Result<(), String> {
-        println!("{}", format!("Compiling file: {}", self.input_path.display()).green().bold());
+        println!("{}{}", "Compiling file: ".green().bold(), self.input_path.display());
 
         // Preprocessor
         let mut preprocessor = crate::preprocessor::PreProcessor::new();

@@ -1,14 +1,33 @@
-use crate::cpu::cpu::Cpu;
+use crate::cpu::mem_manager::MemoryManager;
 
-pub struct InstructionDecoder {}
+pub struct InstructionDecoder {
+    cached_instructions: Vec<Option<CpuInstruction>>
+}
 
-impl InstructionDecoder {
+impl<'a> InstructionDecoder {
     pub fn new() -> InstructionDecoder {
-        InstructionDecoder {}
+        InstructionDecoder {
+            cached_instructions: Vec::new()
+        }
     }
 
-    pub fn get_instruction(&self, emu: &Cpu) -> CpuInstruction {
-        let instruction = emu.memory_manager.load_32(emu.instruction_pointer);
+    pub fn clobber_addr(&mut self, addr: u32) {
+        if addr/4 >= self.cached_instructions.len() as u32 {
+            return;
+        }
+
+        self.cached_instructions[(addr/4) as usize] = None;
+        self.cached_instructions[(addr/4 + 1) as usize] = None;
+    }
+
+    pub fn get_instruction(&mut self, addr: u32, memory_manager: &MemoryManager) -> CpuInstruction {
+        assert_eq!(addr % 4, 0);
+        let cache_addr = addr/4;
+        if let Some(Some(cached_instr)) = self.cached_instructions.get(cache_addr as usize) {
+            return cached_instr.clone();
+        }
+
+        let instruction = memory_manager.load_32(addr);
         let opcode: u8 = (instruction >> 26 & 0xFF) as u8;
 
         let kind = match opcode {
@@ -128,28 +147,31 @@ impl InstructionDecoder {
             },
         };
 
-        CpuInstruction {
-            kind,
+        let instruction = CpuInstruction { kind };
+        if self.cached_instructions.len() <= cache_addr as usize {
+            self.cached_instructions.resize(cache_addr as usize + 10, None);
         }
+        self.cached_instructions.insert(cache_addr as usize, Some(instruction.clone()));
+        instruction
     }
 }
 
 
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CpuInstruction {
     pub kind: CpuInstructionKind,
 }
 
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum CpuInstructionKind {
     Reg { op: RegOp, src1: u8, src2: u8, dst: u8, flags: u16 },
     Imm { op: ImmOp, dst: u8, src1: u8, imm: u16 },
     Jmp { kind: JmpKind, addr: u32 },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum RegOp {
     Arith(RegArithKind),
     Jump(RegJumpKind),
@@ -157,7 +179,7 @@ pub enum RegOp {
     Int,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum RegArithKind {
     ADD,
     SUB,
@@ -176,13 +198,13 @@ pub enum RegArithKind {
     NE
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum RegJumpKind {
     Jump,
     JumpLink,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum RegIoKind {
     Halt,
     Keyboard,
@@ -194,20 +216,20 @@ pub enum RegIoKind {
 }
 
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ImmOp {
     Arith(ImmArithKind),
     Branch(ImmBranchKind),
     Mem(ImmMemFlags),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ImmMemFlags {
     pub store: bool,
     pub byte: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ImmArithKind {
     ADD,
     ADDHI,
@@ -219,7 +241,7 @@ pub enum ImmArithKind {
     DIV
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ImmBranchKind {
     Unconditional,
     Greater,
@@ -231,7 +253,7 @@ pub enum ImmBranchKind {
 }
 
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum JmpKind {
     Jump,
     JumpLink,

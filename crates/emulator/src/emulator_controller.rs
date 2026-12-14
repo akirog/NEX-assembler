@@ -88,17 +88,17 @@ impl EmulatorController {
             key_sender,
         );
 
-        let emu_handle = std::thread::spawn(move || {
+        let emu_handle = std::thread::Builder::new().name("emu thread".to_string()).spawn(move || {
             cpu.start(gpu_memory_update_sender);
-        });
+        }).unwrap();
 
-        let tui_handle = std::thread::spawn(move || {
+        let tui_handle = std::thread::Builder::new().name("tui thread".to_string()).spawn(move || {
             tui.start();
-        });
+        }).unwrap();
 
-        let gpu_handle = std::thread::spawn(move || {
+        let gpu_handle = std::thread::Builder::new().name("gpu thread".to_string()).spawn(move || {
             gpu.start();
-        });
+        }).unwrap();
 
         let event_loop = EventLoop::new().unwrap();
         event_loop.set_control_flow(ControlFlow::Poll);

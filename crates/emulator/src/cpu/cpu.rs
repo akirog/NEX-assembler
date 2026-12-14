@@ -1,4 +1,4 @@
-use crate::cpu::instruction_decoder::{CpuInstructionKind, ImmArithKind, ImmBranchKind, ImmOp, InstructionDecoder, JmpKind, RegArithKind, RegJumpKind, RegOp};
+use crate::cpu::instruction_decoder::{CpuInstruction, CpuInstructionKind, ImmArithKind, ImmBranchKind, ImmOp, InstructionDecoder, JmpKind, RegArithKind, RegJumpKind, RegOp};
 use crate::cpu::io_manager::{IoAction, IoManager};
 use crate::cpu::mem_manager::MemoryManager;
 use crate::emulator_controller::{CpuTuiData, GpuMemUpdate};
@@ -67,7 +67,8 @@ impl Cpu {
                     TuiAction::Quit => return,
                     TuiAction::Step(count) => {
                         for _ in 0..count {
-                            if self.execute_instruction() { break };
+                            let instruction = self.instruction_decoder.get_instruction(self.instruction_pointer, &self.memory_manager);
+                            if self.execute_instruction(instruction) { break };
                         }
                     },
                     TuiAction::Run => {
@@ -91,7 +92,8 @@ impl Cpu {
                     let start_time = Instant::now();
                     const COUNT: usize = 500_000;
                     for _ in 0..COUNT {
-                        if self.execute_instruction() { break };
+                        let instruction = self.instruction_decoder.get_instruction(self.instruction_pointer, &self.memory_manager);
+                        if self.execute_instruction(instruction) { break };
                     }
                     instructions += COUNT;
                     run_time += start_time.elapsed();
@@ -100,6 +102,7 @@ impl Cpu {
 
             if last_data_send.elapsed() > Duration::from_millis(33) {
                 if self.memory_manager.ram().len() < (requested_mem_area.0 + requested_mem_area.1) as usize {
+                    self.instruction_decoder.clobber_addr(requested_mem_area.0);
                     self.memory_manager.store_8(requested_mem_area.0 + requested_mem_area.1, 0);
                 }
 
@@ -118,8 +121,7 @@ impl Cpu {
         }
     }
 
-    fn execute_instruction(&mut self) -> bool {
-        let instruction = self.instruction_decoder.get_instruction(&self);
+    fn execute_instruction(&mut self, instruction: CpuInstruction) -> bool {
         let mut did_jump = false;
 
         let result = match instruction.kind {
@@ -187,6 +189,8 @@ impl Cpu {
 
                 if mem_fields.store {
                     let val = self.get_reg(dst);
+
+                    self.instruction_decoder.clobber_addr(addr);
 
                     if mem_fields.byte {
                         self.memory_manager.store_8(addr, (val&0xFF) as u8);
