@@ -71,22 +71,22 @@ impl Display for MirInstruction {
             },
             MirInstruction::Call { dest, reg_args } => {
                 for (i, arg) in reg_args.iter().enumerate() {
-                    write!(f, "mov a{i}, {}", arg)?;
+                    write!(f, "mov a{i}, {}\n", arg)?;
                 }
                 write!(f, "call {}", dest)
             },
             MirInstruction::Ret { value } => {
-                write!(f, "mov v0, {}", value)?;
+                write!(f, "mov v0, {}\n", value)?;
                 write!(f, "ret")
             },
             MirInstruction::Mov { target, value } => {
                 write!(f, "mov {}, {}", target, value)
             },
             MirInstruction::Load { target, addr, byte } => {
-                write!(f, "load{} {}, [{:?}]", if *byte {"b"} else {""}, target, addr)
+                write!(f, "load{} {}, [{}]", if *byte {"b"} else {""}, target, addr)
             },
             MirInstruction::Store { target, value, byte } => {
-                write!(f, "store{} [{:?}], {}", if *byte {"b"} else {""}, target, value)
+                write!(f, "store{} [{}], {}", if *byte {"b"} else {""}, target, value)
             },
             MirInstruction::Label { label } => {
                 write!(f, "{}:", label)
@@ -101,13 +101,13 @@ impl Display for MirInstruction {
                 Ok(())
             },
             MirInstruction::Operation { target, left: val1, right: val2, op } => {
-                write!(f, "{} {:?}, {}, {}", op, target, val1, val2,)
+                write!(f, "{} {}, {}, {}", op.assembly_text(), target, val1, val2,)
             },
             MirInstruction::UnaryOperation { target, right, op } => {
-                write!(f, "{} {:?}, {}", op, target, right,)
+                write!(f, "{} {}, {}", op.assembly_text(), target, right,)
             },
             MirInstruction::ImmOperation { target, left: val1, right: val2, op } => {
-                write!(f, "{} {:?}, {}, {}", op, target, val1, val2,)
+                write!(f, "{} {}, {}, {}", op.assembly_text(), target, val1, val2,)
             }
             MirInstruction::AsmText(text) => {
                 write!(f, "{}", text)

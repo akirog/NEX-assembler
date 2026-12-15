@@ -50,7 +50,7 @@ impl ThirStmt {
             },
             ThirStmtKind::AsmBlock { inputs, outputs, lines } => {
                 let mut string = Vec::new();
-                string.push(format!("asm block {{\n\tinputs:"));
+                string.push(format!("asm block {{\n"));
                 string.push("\tinputs:".to_string());
                 for input in inputs {
                     string.push(format!("\t\t{} to {}", input.0.pretty_print(type_table), input.1));

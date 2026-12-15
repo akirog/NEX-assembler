@@ -47,6 +47,17 @@ impl Address {
 }
 
 
+impl Display for Address {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Address::Absolute(reg) => write!(f, "{}", reg),
+            Address::StackPointerOffset(offset) => write!(f, "sp + {}", offset),
+            Address::BasePointerOffset(offset) => write!(f, "bp - {}", offset),
+        }
+    }
+}
+
+
 
 #[derive(Debug)]
 pub enum MirValue {
@@ -63,9 +74,9 @@ pub enum MirValue {
 impl Display for MirValue {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            MirValue::Const(c) => write!(f, "{:?}", c),
+            MirValue::Const(c) => write!(f, "{}", c),
             MirValue::Register(r) => write!(f, "{}", r),
-            MirValue::Load{ addr: l, .. } => write!(f, "{:?}", l),
+            MirValue::Load{ addr: l, .. } => write!(f, "{}", l),
             MirValue::FrameOffsetAddress(addr) => write!(f, "bp - {}", addr),
             MirValue::StackPointerOffset(addr) => write!(f, "sp + {}", addr),
         }

@@ -109,8 +109,9 @@ impl FileSystemBuilder {
         if extension == "bin" {
             return Ok(std::fs::read(path).unwrap());
         } else if extension == "nex" {
-            let Ok(()) = compiler::pipeline::compile_file(path.to_string_lossy().to_string(), Some("/tmp/fs_temp.bin".to_string()), Vec::new()) else {
-                return Err(format!("Failed to compile file: {}", path.display()));
+            match compiler::pipeline::compile_file(path.to_string_lossy().to_string(), Some("/tmp/fs_temp.bin".to_string()), Vec::new()) {
+                Err(e) => return Err(format!("Failed to compile file: {}\n{}", path.display(), e)),
+                Ok(()) => {}
             };
 
             return Ok(std::fs::read("/tmp/fs_temp.bin").unwrap());

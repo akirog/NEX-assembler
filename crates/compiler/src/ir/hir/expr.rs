@@ -121,7 +121,7 @@ impl Display for HirExpr {
             HirExprKind::Char(c) => write!(f, "{}", c),
             HirExprKind::Bool(b) => write!(f, "{}", b),
             HirExprKind::ArrayLiteral(items) => {
-                write!(f, "{:?}", items)
+                write!(f, "[{}]", items.iter().map(|e| e.to_string()).collect::<String>())
             }
             HirExprKind::Identifier(i) => write!(f, "{}", i),
             HirExprKind::FunctionIdentifier(id) => write!(f, "{}", id),
@@ -131,7 +131,7 @@ impl Display for HirExpr {
             HirExprKind::UnaryOp { operation, right } => {
                 write!(f, "({}{})", operation, right)
             },
-            HirExprKind::AddressOf(i) => write!(f, "{:?}", i),
+            HirExprKind::AddressOf(i) => write!(f, "&{}", i),
             HirExprKind::Dereference(e) => write!(f, "*{}", e),
             HirExprKind::StructLiteral { name,  fields } => {
                 write!(f, "{} {{", name)?;
@@ -142,7 +142,7 @@ impl Display for HirExpr {
                 write!(f, "({}.{})", left, member)
             }
             HirExprKind::FunctionCall { function, arguments } => {
-                write!(f, "{}({:?})", function, arguments)
+                write!(f, "{}({})", function, arguments.iter().map(|e| { e.to_string() }).collect::<String>())
             },
             HirExprKind::IndexAccess { left, index } => {
                 write!(f, "{}[{}]", left, index)
@@ -154,7 +154,7 @@ impl Display for HirExpr {
                 if let Some(value) = value {
                     write!(f, "break {}", value)
                 } else {
-                    write!(f, "continue")
+                    write!(f, "break")
                 }
             },
             HirExprKind::Continue { value } => {

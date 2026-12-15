@@ -31,7 +31,11 @@ impl Display for HirStmt {
                 write!(f, "{} = {}", target, value)
             },
             HirStmtKind::VariableDeclaration { var_type, symbol_id, value } => {
-                write!(f, "let {}: {:?} = {:?}", symbol_id, var_type, value)
+                if let Some(var_type) = var_type {
+                    write!(f, "let {}: {} = {:?}", symbol_id, var_type, value)
+                } else {
+                    write!(f, "let {} = {:?}", symbol_id, value)
+                }
             },
             HirStmtKind::Return { value } => {
                 write!(f, "return {:?}", value)

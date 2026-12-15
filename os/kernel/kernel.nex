@@ -99,17 +99,29 @@ fn start_shell() {
     let current_entry_name: [char];
     let shell_name = "struct_methods";
 
+    *(0x08000000 as *[char; 14]) = shell_name;
 
-    for let index = 0; index < 5; index += 1 {
+
+    for let index = 0; index < 10; index += 1 {
         let entry_address: u32 = FILETABLE_FIRST_ENTRY_ADDRESS + (index * FILETABLE_ENTRY_SIZE);
         load_storage(entry_address, (&current_entry_buffer) as *u8, FILETABLE_ENTRY_NAME_SIZE);
+        *((0x08000000 + 96 * index) as *[char; 24]) = current_entry_buffer;
 
         let name_len = 0;
         for name_len = 0; name_len < FILETABLE_ENTRY_NAME_SIZE; name_len += 1 {
-            if current_entry_buffer[name_len] == '\0' {
+            *(0x08000100 as *u32) = name_len + '0' as u32;
+            if current_entry_buffer[name_len] == '\0' { 
                 break;
             };
-        }
+        };
+        
+
+        *((0x08000100 + 96 * index) as *u32) = 'c' as u32;
+        *((0x08000110 + 96 * index) as *u32) = name_len as u32 + '0' as u32;
+
+        __asm (
+            "io zero, zero, zero, halt"
+        );
 
 
         current_entry_name.ptr = (&current_entry_buffer) as *char;
