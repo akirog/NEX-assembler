@@ -12,8 +12,8 @@ pub struct TypeTable {
     function_table: HashMap<FunctionId, FunctionSignature>,
     substitutions: Vec<Option<TypeId>>,
 
-    struct_table: HashMap<String, StructId>,
-    struct_info: Vec<StructInfo>,
+    pub struct_table: HashMap<String, StructId>,
+    structs: Vec<StructDefinition>,
 }
 
 impl TypeTable {
@@ -26,7 +26,7 @@ impl TypeTable {
             substitutions: Vec::new(),
 
             struct_table: HashMap::new(),
-            struct_info: Vec::new(),
+            structs: Vec::new(),
         }
     }
 
@@ -36,31 +36,11 @@ impl TypeTable {
 
 
     pub fn register_struct(&mut self, name: String) -> StructId {
-        let idx = self.struct_info.len();
+        let idx = self.structs.len();
         let id = StructId ( idx );
-        self.struct_info.push(StructInfo {
-            definition: StructDefinition::empty(name.clone()),
-            methods: StructMethods::new()
-        });
+        self.structs.push(StructDefinition::empty(name.clone()));
         self.struct_table.insert(name, id);
         id
-    }
-
-    /// Must be used after register_struct
-    pub fn define_struct(&mut self, id: StructId, definition: StructDefinition) -> TypeId {
-        self.struct_info[id.0].definition = definition;
-
-        let kind = TypeKind::Struct(id);
-        let id =self.get_type_kind_id(&kind);
-
-        id
-    }
-
-    pub fn add_struct_methods(&mut self, id: StructId, methods: Vec<(String, FunctionId)>) {
-        for (method_name, method_id) in methods {
-            let methods = &mut self.struct_info[id.0].methods;
-            methods.method_names.insert(method_name, method_id);
-        }
     }
 
     pub fn get_struct_type_id(&mut self, id: StructId) -> TypeId {
@@ -72,11 +52,11 @@ impl TypeTable {
     }
 
     pub fn get_struct_definition(&self, id: StructId) -> &StructDefinition {
-        &self.struct_info[id.0].definition
+        &self.structs[id.0]
     }
 
-    pub fn get_struct_methods(&self, id: StructId) -> &StructMethods {
-        &self.struct_info[id.0].methods
+    pub fn get_struct_definition_mut(&mut self, id: StructId) -> &mut StructDefinition {
+        &mut self.structs[id.0]
     }
 
     pub fn register_symbol_type(&mut self, id: &SymbolId, type_id: &TypeId) {
@@ -264,7 +244,7 @@ impl TypeTable {
 
 
     pub fn get_struct_layout(&self, ty: &StructId) -> StructLayout {
-        let struct_definition = &self.struct_info[ty.0];
+        let struct_definition = &self.structs[ty.0];
 
 
         let mut offsets = Vec::new();
@@ -272,7 +252,7 @@ impl TypeTable {
         let mut sizes = Vec::new();
 
         let mut offset = 0;
-        for ty in &struct_definition.definition.field_types {
+        for ty in &struct_definition.field_types {
             let size = self.get_type_size(ty);
             offsets.push(offset);
             types.push(*ty);
@@ -381,8 +361,8 @@ impl TypeTable {
             }
 
             TypeKind::Struct(struct_id) => {
-                let definition = &self.struct_info[struct_id.0];
-                let name = &definition.definition.name;
+                let definition = &self.structs[struct_id.0];
+                let name = &definition.name;
                 format!("{name}", )
             }
 
@@ -423,14 +403,14 @@ impl TypeTable {
             },
             TypeKind::Struct(struct_id) => {
                 // Take the field types vec, replacing it with an empty one as we are going to refill it anyway, avoids cloning.
-                let field_types = std::mem::take(&mut self.struct_info[struct_id.0].definition.field_types);
+                let field_types = std::mem::take(&mut self.structs[struct_id.0].field_types);
                 let mut new_types = Vec::new();
 
                 for field_type in field_types {
                     new_types.push(self.resolve_type(field_type)?);
                 }
 
-                self.struct_info[struct_id.0].definition.field_types = new_types;
+                self.structs[struct_id.0].field_types = new_types;
                 ty
             },
             TypeKind::FuncPtr(FunctionSignature{ ret_ty, params }) => {
@@ -457,25 +437,5 @@ impl TypeTable {
             TypeKind::None => ty,
             TypeKind::Error => return None,
         })
-    }
-}
-
-
-#[derive(Debug)]
-struct StructInfo {
-    definition: StructDefinition,
-    methods: StructMethods,
-}
-
-#[derive(Debug)]
-pub struct StructMethods {
-    method_names: HashMap<String, FunctionId>,
-}
-
-impl StructMethods {
-    pub fn new() -> Self {
-        Self {
-            method_names: HashMap::new(),
-        }
     }
 }

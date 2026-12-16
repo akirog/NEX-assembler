@@ -1031,10 +1031,14 @@ impl Parser {
 
             is_method = true;
 
+            let span = span.extend(self.peek(-2).span);
             vec![WrittenField {
-                span: span.extend(self.peek(-2).span),
+                span,
                 name: "self".to_string(),
-                ty: self_ty,
+                ty: WrittenType {
+                    span,
+                    kind: WrittenTypeKind::Pointer(Box::new(self_ty)),
+                }
             }]
         } else {
             vec![]

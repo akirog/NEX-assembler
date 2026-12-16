@@ -16,6 +16,7 @@ pub enum DumpKind {
     Tokens,
     Ast,
     Hir,
+    HirStructDefinitions,
     Thir,
     TypeTable,
     ResolvedThir,
@@ -113,6 +114,14 @@ impl Compiler {
         if self.dump_flags.contains(&DumpKind::Hir) {
             for node in &hir {
                 println!("{}", node);
+            }
+        }
+
+        if self.dump_flags.contains(&DumpKind::HirStructDefinitions) {
+            println!("Struct definitions:");
+            for (_, id) in &ast_lowerer.type_table.struct_table {
+                let definition = ast_lowerer.type_table.get_struct_definition(*id);
+                println!("{}\n\n", definition.pretty_print(&ast_lowerer.type_table));
             }
         }
 

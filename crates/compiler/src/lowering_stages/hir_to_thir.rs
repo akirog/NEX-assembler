@@ -597,10 +597,53 @@ impl HirLowerer {
                     ThirExprKind::AddressOf(Box::new(expr))
                 )
             },
-            HirExprKind::FunctionCall { function, arguments } => {
+            HirExprKind::FunctionCall { function, mut arguments } => {
                 let mut lowered_arguments = Vec::with_capacity(arguments.len());
 
-                let function = self.lower_expr(*function)?;
+                let og_func = function.clone();
+                let mut new_function = None;
+
+
+                match function.kind {
+                    HirExprKind::MemberAccess { left, member, .. } => {
+                        let og_left = left.clone();
+                        let mut left = self.lower_expr(*left)?;
+                        let Some(new_ty) = self.type_table.resolve_type(left.ty.id) else {
+                            return Err(CompilerError::new(function.span, "Could not resolve type"))
+                        };
+                        left.ty.id = new_ty;
+
+                        match self.type_table.get_type(&left.ty.id) {
+                            TypeKind::Struct(id) => {
+                                let definition = self.type_table.get_struct_definition(id);
+
+                                if let Some(idx) = definition.method_idx_from_name.get(&member) {
+                                    let func_id = definition.method_functions[*idx];
+                                    new_function = Some(ThirExpr::new(
+                                        function.span,
+                                        Type {
+                                            id: self.type_table.get_type_kind_id(&TypeKind::Function(func_id))
+                                        },
+                                        ThirExprKind::FunctionIdentifier(func_id)
+                                    ));
+
+                                    let ptr_left = HirExpr::new(
+                                        og_left.span,
+                                        HirExprKind::AddressOf(og_left),
+                                    );
+                                    arguments.insert(0, ptr_left);
+                                }
+                            }
+                            _ => { }
+                        }
+                    }
+                    _ => {}
+                };
+
+                let function = match new_function {
+                    Some(f) => f,
+                    None => self.lower_expr(*og_func)?
+                };
 
                 let signature = match self.type_table.get_type(&function.ty.id) {
                     TypeKind::Function(id) => self.type_table.get_fn_signature(&id).clone(),

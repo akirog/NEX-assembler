@@ -102,7 +102,6 @@ impl Cpu {
 
             if last_data_send.elapsed() > Duration::from_millis(33) {
                 if self.memory_manager.ram().len() < (requested_mem_area.0 + requested_mem_area.1) as usize {
-                    self.instruction_decoder.clobber_addr(requested_mem_area.0);
                     self.memory_manager.store_8(requested_mem_area.0 + requested_mem_area.1, 0);
                 }
 
@@ -189,8 +188,6 @@ impl Cpu {
 
                 if mem_fields.store {
                     let val = self.get_reg(dst);
-
-                    self.instruction_decoder.clobber_addr(addr);
 
                     if mem_fields.byte {
                         self.memory_manager.store_8(addr, (val&0xFF) as u8);

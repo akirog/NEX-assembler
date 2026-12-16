@@ -11,7 +11,8 @@ fn main() {
     *((0x08000000 + 96 * 5) as *u32) = instance.rhs + '0' as u32;
     
     print_result(&instance);
-    //instance.add();
+    instance.print_result();
+
     loop {};
 }
 
@@ -24,8 +25,7 @@ struct MyStruct {
 
 impl MyStruct {
     fn print_result(*self) {
-        
-        return;
+        *((0x08000000 + 96 * 7) as *u32) = self->rhs + self->lhs + '0' as u32;
     }
 }
 

@@ -1,8 +1,7 @@
-use crate::errors::CompilerError;
+use crate::ir::hir::FunctionId;
 use crate::types::type_table::TypeTable;
-use crate::types::{TypeId, WrittenField};
+use crate::types::TypeId;
 use std::collections::HashMap;
-
 
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct StructDefinition {
@@ -10,6 +9,10 @@ pub struct StructDefinition {
     pub field_names: Vec<String>,
     pub field_types: Vec<TypeId>,
     pub field_idx_from_name: HashMap<String, usize>,
+
+    pub method_names: Vec<String>,
+    pub method_functions: Vec<FunctionId>,
+    pub method_idx_from_name: HashMap<String, usize>,
 }
 
 
@@ -20,6 +23,10 @@ impl StructDefinition {
             field_names: Vec::new(),
             field_types: Vec::new(),
             field_idx_from_name: HashMap::new(),
+
+            method_names: Vec::new(),
+            method_functions: Vec::new(),
+            method_idx_from_name: HashMap::new(),
         }
     }
 
@@ -31,7 +38,7 @@ impl StructDefinition {
         self.field_types.get(idx).unwrap().clone()
     }
 
-    pub fn insert(&mut self, field_name: &str, field_ty: TypeId) {
+    pub fn add_field(&mut self, field_name: &str, field_ty: TypeId) {
         if self.field_names.contains(&field_name.to_string()) {
             panic!("Attempted to insert duplicate field name");
         }
@@ -42,16 +49,35 @@ impl StructDefinition {
         self.field_idx_from_name.insert(field_name.to_string(), idx);
     }
 
-    pub fn from_written_types(name: String, fields: &Vec<WrittenField>, type_table: &mut TypeTable) -> Result<StructDefinition, CompilerError> {
-        let mut defintion = StructDefinition::empty(name);
-
-        for field in fields {
-            let field_id = type_table.get_written_type_id(&field.ty)?;
-
-            defintion.insert(&field.name, field_id)
+    pub fn add_method(&mut self, method_name: &str, func_id: FunctionId) {
+        if self.method_names.contains(&method_name.to_string()) {
+            panic!("Attempted to insert duplicate method name");
         }
 
-        Ok(defintion)
+        let idx = self.method_names.len();
+        self.method_names.push(method_name.to_string());
+        self.method_functions.push(func_id);
+        self.method_idx_from_name.insert(method_name.to_string(), idx);
+    }
+}
+
+
+impl StructDefinition {
+    pub fn pretty_print(&self, type_table: &TypeTable) -> String {
+        let mut string = String::new();
+        string.push_str(&format!("{}:\n", self.name));
+        string.push_str("members:\n");
+        for (name, idx) in &self.field_idx_from_name {
+            string.push_str(&format!("\t{}: {}\n", name, type_table.type_as_string(&self.field_types[*idx])));
+        }
+
+        string.push_str("methods:\n");
+        for (name, idx) in &self.method_idx_from_name {
+            string.push_str(&format!("\t{}: {}\n", name, self.method_functions[*idx]));
+        }
+
+        string.push_str("\n");
+        string
     }
 }
 

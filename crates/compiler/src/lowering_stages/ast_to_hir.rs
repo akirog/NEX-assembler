@@ -1,7 +1,6 @@
 use crate::errors::*;
 use crate::ir::ast::*;
 use crate::ir::hir::*;
-use crate::types::struct_definition::StructDefinition;
 use crate::types::type_table::TypeTable;
 use crate::types::*;
 use std::collections::HashMap;
@@ -32,7 +31,7 @@ impl<'ast> AstToHir {
                 AstStmtKind::Item(item) => {
                     match &item.kind {
                         AstItemKind::FunctionDeclaration(function) => {
-                            if self.symbol_table.first().unwrap().contains_key(&function.name) {
+                            if self.function_table.contains_key(&function.name) {
                                 return Err(CompilerError::new(
                                     item.span,
                                     "Cannot declare two functions with the same name."
@@ -44,20 +43,6 @@ impl<'ast> AstToHir {
                                 self.main_func = Some(id)
                             }
                         },
-                        AstItemKind::ImplBlock { type_name, functions} => {
-                            for function in functions {
-                                let method_name = self.get_method_name(type_name, &function.name);
-
-                                if self.symbol_table.first().unwrap().contains_key(&method_name) {
-                                    return Err(CompilerError::new(
-                                        item.span,
-                                        "Cannot declare two methods with the same name."
-                                    ))
-                                }
-
-                               self.declare_function(&method_name);
-                            }
-                        }
                         _ => { self.register_typedef(*item.clone())?; }
                     }
                 },
@@ -96,8 +81,6 @@ impl<'ast> AstToHir {
                 let lowered_value = if value.is_none() { None } else { Some(Box::new(self.lower_expr(*value.unwrap())?)) };
                 let symbol_id = self.declare_variable(&name);
 
-                // let resolved_type = self.resolve_type(&var_type, node.span, None)?;
-                // self.type_table.insert(symbol_id.clone(), resolved_type);
 
                 HirStmtKind::VariableDeclaration {
                     symbol_id,
@@ -207,8 +190,10 @@ impl<'ast> AstToHir {
                     lowered_arguments.push(self.lower_expr(arg)?);
                 }
 
+                let function = self.lower_expr(*function)?;
+
                 HirExprKind::FunctionCall {
-                    function: Box::new(self.lower_expr(*function)?),
+                    function: Box::new(function),
                     arguments: lowered_arguments,
                 }
             },
@@ -408,16 +393,20 @@ impl<'ast> AstToHir {
                 };
             },
             AstItemKind::StructDefinition { name, fields } => {
-                let definition = StructDefinition::from_written_types(name.clone(), &fields, &mut self.type_table)?;
-
-                let Some(id) = self.type_table.get_struct_id(&definition.name) else {
+                let Some(id) = self.type_table.get_struct_id(&name) else {
                     return Err(CompilerError::new(
                         node.span,
                         "Struct definition not found"
                     ));
                 };
 
-                self.type_table.define_struct(id, definition);
+                for field in &fields {
+                    let ty_id = self.type_table.get_written_type_id(&field.ty)?;
+                    let definition = self.type_table.get_struct_definition_mut(id);
+
+                    definition.add_field(&field.name, ty_id);
+                }
+
                 vec![]
             },
             AstItemKind::ImplBlock { type_name, functions } => {
@@ -430,16 +419,20 @@ impl<'ast> AstToHir {
 
                 let mut method_functions = Vec::new();
 
-
                 for function in functions {
-                    let method_name = self.get_method_name(&type_name, &function.name);
-                    let id = self.declare_function(&method_name);
+                    let id = FunctionId(self.fn_id_counter);
+                    self.fn_id_counter += 1;
 
+                    let func_name = function.name.clone();
                     let lowered_function = self.lower_fn(function, id)?;
                     method_functions.push(HirItem::new(
                         lowered_function.span,
                         HirItemKind::FunctionDeclaration(lowered_function)
                     ));
+
+                    let definition = self.type_table.get_struct_definition_mut(_struct_id);
+                    definition.add_method(&func_name, id);
+
                 };
 
                 method_functions
@@ -582,9 +575,5 @@ impl<'ast> AstToHir {
         };
 
         Ok(())
-    }
-
-    fn get_method_name(&mut self, parent_ty_name: &str, method_name: &str ) -> String {
-        parent_ty_name.to_string() + "$" + &method_name.to_string()
     }
 }
