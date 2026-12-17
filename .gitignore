@@ -8,3 +8,5 @@ __pycache__/
 
 /target/
 /user_programs/
+
+/nex.toml

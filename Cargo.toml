@@ -6,7 +6,7 @@ members = [
     "crates/compiler",
     "crates/emulator",
     "crates/filesystem_builder",
-    "crates/config_loader",
+    "crates/config_loader", "crates/assembler",
 ]
 
 
@@ -14,6 +14,7 @@ members = [
 compiler = { path = "crates/compiler" }
 config_loader = { path = "crates/config_loader" }
 emulator = { path = "crates/emulator" }
+assembler = { path = "crates/assembler" }
 filesystem_builder = { path = "crates/filesystem_builder" }
 
 

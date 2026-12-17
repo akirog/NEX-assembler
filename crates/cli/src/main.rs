@@ -3,7 +3,9 @@ extern crate colored;
 extern crate compiler;
 extern crate config_loader;
 extern crate emulator;
+extern crate assembler;
 extern crate filesystem_builder;
+
 
 use clap::builder::styling::AnsiColor;
 use clap::builder::Styles;
@@ -36,6 +38,9 @@ struct Cli {
 struct AssembleArgs {
     input_path: String,
     output_path: Option<String>,
+
+    #[arg(long, default_value_t = 0)]
+    base_address: usize,
 }
 
 
@@ -70,7 +75,7 @@ struct RunArgs {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    Assemble(AssembleArgs),
+    Asm(AssembleArgs),
     Compile(CompileArgs),
     Build(BuildArgs),
     Emu(EmuArgs),
@@ -85,7 +90,7 @@ fn main() -> std::process::ExitCode {
     let start_time = std::time::Instant::now();
 
     let result = match args.command {
-        Commands::Assemble(_args) => { Err("Assembler not Implemented in rust yet".to_string()) },
+        Commands::Asm(args) => { assemble(&args) },
         Commands::Compile(args) => { compile(&args) },
         Commands::Build(_args) => { build() },
         Commands::Emu(args) => { emulate(&args) },
@@ -108,6 +113,10 @@ fn main() -> std::process::ExitCode {
 
 fn compile(args: &CompileArgs) -> Result<(), String> {
     compiler::pipeline::compile_file(args.input_path.clone(), args.output_path.clone(), args.dump.clone())
+}
+
+fn assemble(args: &AssembleArgs) -> Result<(), String> {
+    assembler::assemble_file(args.input_path.clone(), args.output_path.clone(), args.base_address)
 }
 
 fn build() -> Result<(), String> {

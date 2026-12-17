@@ -1,0 +1,15 @@
+mov t10, 0x08000000
+
+
+
+
+
+
+int_handler:
+addi t0, zero, 48
+store [t10 + 10], t0  
+
+
+
+end_loop:
+j end_loop

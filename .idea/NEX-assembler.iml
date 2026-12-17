@@ -9,6 +9,7 @@
       <sourceFolder url="file://$MODULE_DIR$/crates/config_loader/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/crates/emulator/src" isTestSource="false" />
       <sourceFolder url="file://$MODULE_DIR$/crates/filesystem_builder/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/crates/assembler/src" isTestSource="false" />
       <excludeFolder url="file://$MODULE_DIR$/.venv" />
       <excludeFolder url="file://$MODULE_DIR$/build" />
       <excludeFolder url="file://$MODULE_DIR$/target" />
