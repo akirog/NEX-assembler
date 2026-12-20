@@ -1,10 +1,8 @@
-use std::sync::{Arc, Mutex};
-use winit::event_loop::{ControlFlow, EventLoop};
-use crate::cpu::cpu::{EmuState, Cpu, REGISTER_COUNT};
+use crate::cpu::cpu::{Cpu, EmuState, REGISTER_COUNT};
 use crate::cpu::gpu::Gpu;
 use crate::cpu::screen::{Screen, ScreenData};
-use crate::ui::tui::{Tui, TuiAction};
-
+use crate::ui::app::{EmulatorApp, TuiAction};
+use std::sync::{Arc, Mutex};
 
 
 /// The amount of bytes for each pixel in the screen
@@ -23,7 +21,7 @@ pub const VIDEO_MEMORY_SIZE: u32 = VIDEO_MEMORY_END - VIDEO_MEMORY_START;
 
 
 pub const ASCII_SCREEN_WIDTH: u32 = 96;
-pub const ASCII_SCREEN_HEIGHT: u32 = 40;
+pub const ASCII_SCREEN_HEIGHT: u32 = 54;
 
 
 pub struct EmulatorController {}
@@ -39,7 +37,7 @@ impl EmulatorController {
         assert!(VIDEO_MEMORY_SIZE > SCREEN_AREA * SCREEN_BPP, "Not enough video memory for screen area");
 
         let (cpu_info_sender, cpu_info_receiver) =
-            std::sync::mpsc::channel::<CpuTuiData>();
+            std::sync::mpsc::channel::<CpuInfo>();
 
         let (tui_action_sender, tui_action_receiver) =
             std::sync::mpsc::channel::<TuiAction>();
@@ -54,8 +52,6 @@ impl EmulatorController {
 
 
         let shutdown_requested = Arc::new(Mutex::new(false));
-
-        let mut tui = Tui::new(cpu_info_receiver, tui_action_sender, shutdown_requested.clone());
 
         let mut cpu = Cpu::new(
             cpu_info_sender,
@@ -84,31 +80,37 @@ impl EmulatorController {
 
         let mut screen = Screen::new(
             screen_data_receiver,
-            shutdown_requested,
+            shutdown_requested.clone(),
             key_sender,
+        );
+
+        let emu_app = EmulatorApp::new(
+            cpu_info_receiver,
+            tui_action_sender,
+            shutdown_requested,
+            screen
         );
 
         let emu_handle = std::thread::Builder::new().name("emu thread".to_string()).spawn(move || {
             cpu.start(gpu_memory_update_sender);
         }).unwrap();
 
-        let tui_handle = std::thread::Builder::new().name("tui thread".to_string()).spawn(move || {
-            tui.start();
-        }).unwrap();
 
         let gpu_handle = std::thread::Builder::new().name("gpu thread".to_string()).spawn(move || {
             gpu.start();
         }).unwrap();
 
-        let event_loop = EventLoop::new().unwrap();
-        event_loop.set_control_flow(ControlFlow::Poll);
-        event_loop.run_app(&mut screen).expect("TODO: panic message");
+        match eframe::run_native(
+            "NEX emulator",
+            eframe::NativeOptions::default(),
+            Box::new(|_creation_context| Ok(Box::new(emu_app) as Box<dyn eframe::App>))
+        ) {
+            Err(e) => return Err(format!("Error running eframe: {}", e)),
+            Ok(_) => (),
+        };
         
         emu_handle.join().unwrap();
-        tui_handle.join().unwrap();
         gpu_handle.join().unwrap();
-
-        ratatui::restore();
 
         Ok(())
     }
@@ -117,10 +119,11 @@ impl EmulatorController {
 
 /// Data sent from the emulator to the tui
 #[derive(Default)]
-pub struct CpuTuiData {
+pub struct CpuInfo {
     pub instruction_pointer: u32,
     pub registers: [u32; REGISTER_COUNT],
-    pub memory_slice: Vec<u8>,
+    pub memory_slice: Box<[u8]>,
+    pub memory_slice_start: u32,
     pub state: EmuState,
     pub instr_per_sec: u32,
 }

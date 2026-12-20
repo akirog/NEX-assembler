@@ -1,9 +1,9 @@
-use crate::ui::tui::{MemViewMode, TuiAction};
-use ratatui::prelude::{Rect, Widget};
-use ratatui::widgets::{Block, Padding, Paragraph};
+use crate::ui::app::TuiAction;
+use eframe::egui;
+use eframe::egui::{Color32, Stroke, TextEdit};
 use std::cmp::{max, min};
 
-pub struct TuiCli {
+pub struct EmuAppCli {
     command_history: Vec<String>,
     command_pointer: Option<usize>,
     console_lines: Vec<String>,
@@ -11,7 +11,7 @@ pub struct TuiCli {
     pub cursor_pos: usize,
 }
 
-impl TuiCli {
+impl EmuAppCli {
     pub fn new() -> Self {
         Self {
             command_history: Vec::new(),
@@ -22,21 +22,43 @@ impl TuiCli {
         }
     }
 
-    pub fn get_content(&self, console_area: Rect) -> impl Widget {
-        let console_block = Block::bordered().title("Console");
+    pub fn draw(&mut self, ui: &mut egui::Ui) -> Option<TuiAction> {
 
-        let line_count = console_area.height.saturating_sub(3);
-        let mut console_text = self.console_lines[self.console_lines.len().saturating_sub(line_count as usize)..self.console_lines.len()].join("\n");
-        if console_text.len() > 0 {
-            console_text.push('\n');
-        }
+        let mut action = None;
 
-        console_text.push_str(format!("> {}", self.console_input.as_str()).as_str());
+        ui.label(format!("{}", self.console_lines.join("\n")));
 
-        let top = console_area.height.saturating_sub(2 + console_text.lines().count() as u16);
-        let console_content = Paragraph::new(console_text).block(console_block.padding(Padding::new(0, 0, top, 0)));
-        console_content
+        ui.horizontal(|ui| {
+            ui.label("> ");
+            ui.visuals_mut().selection.stroke = Stroke::new(0.0, Color32::TRANSPARENT);
+            let response = ui.add(TextEdit::singleline(&mut self.console_input)
+                .background_color(Color32::TRANSPARENT)
+            );
+
+            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                action = self.handle_enter().unwrap();
+                response.request_focus();
+            }
+        });
+
+        action
     }
+
+    // pub fn get_content(&self, console_area: Rect) -> impl Widget {
+    //     let console_block = Block::bordered().title("Console");
+    //
+    //     let line_count = console_area.height.saturating_sub(3);
+    //     let mut console_text = self.console_lines[self.console_lines.len().saturating_sub(line_count as usize)..self.console_lines.len()].join("\n");
+    //     if console_text.len() > 0 {
+    //         console_text.push('\n');
+    //     }
+    //
+    //     console_text.push_str(format!("> {}", self.console_input.as_str()).as_str());
+    //
+    //     let top = console_area.height.saturating_sub(2 + console_text.lines().count() as u16);
+    //     let console_content = Paragraph::new(console_text).block(console_block.padding(Padding::new(0, 0, top, 0)));
+    //     console_content
+    // }
 
     pub fn print_line(&mut self, text: &str) {
         self.console_lines.push(text.to_string());
@@ -105,26 +127,12 @@ impl TuiCli {
             "step" => { return Ok(self.parse_step_command(parts)) },
             "run" => { return Ok(Some(TuiAction::Run)) },
             "mem" => { return Ok(self.parse_mem_command(parts)) }
-            "view" => { return Ok(self.parse_view_command(parts)) }
             "stop" => { return Ok(Some(TuiAction::Stop)) },
             "help" => { self.print_help() },
             _ => { self.print_line(format!("unknown command: {}", command).as_str()); }
         }
 
         Ok(None)
-    }
-
-    fn parse_view_command(&mut self, parts: Vec<&str>) -> Option<TuiAction> {
-        if parts.len() != 2 {
-            self.print_line("Invalid view command, expected form `view [mode]`");
-            return None;
-        }
-
-        match parts[1] {
-            "normal" => { Some(TuiAction::SetMemViewMode(MemViewMode::Normal)) },
-            "character" => { Some(TuiAction::SetMemViewMode(MemViewMode::Character)) },
-            _ => { self.print_line(format!("unknown view command: {}", parts[1]).as_str()); None }
-        }
     }
 
     fn parse_step_command(&mut self, parts: Vec<&str>) -> Option<TuiAction> {

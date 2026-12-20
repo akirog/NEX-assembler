@@ -1,8 +1,8 @@
 use crate::cpu::instruction_decoder::{CpuInstruction, CpuInstructionKind, ImmArithKind, ImmBranchKind, ImmOp, InstructionDecoder, JmpKind, RegArithKind, RegJumpKind, RegOp};
 use crate::cpu::io_manager::{IoAction, IoManager};
 use crate::cpu::mem_manager::MemoryManager;
-use crate::emulator_controller::{CpuTuiData, GpuMemUpdate};
-use crate::ui::tui::TuiAction;
+use crate::emulator_controller::{CpuInfo, GpuMemUpdate};
+use crate::ui::app::TuiAction;
 use std::cmp::max;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -19,7 +19,7 @@ pub struct Cpu {
     registers: [u32; REGISTER_COUNT],
     pub instruction_pointer: u32,
     state: EmuState,
-    info_sender: Sender<CpuTuiData>,
+    info_sender: Sender<CpuInfo>,
     action_receiver: Receiver<TuiAction>,
     shutdown_requested: Arc<Mutex<bool>>
 }
@@ -28,7 +28,7 @@ pub struct Cpu {
 
 impl Cpu {
     pub fn new(
-        info_sender: Sender<CpuTuiData>,
+        info_sender: Sender<CpuInfo>,
         action_receiver: Receiver<TuiAction>,
         shutdown_requested: Arc<Mutex<bool>>,
         key_receiver: Receiver<u8>,
@@ -82,7 +82,6 @@ impl Cpu {
                     TuiAction::UpdateMemArea(area) => {
                         requested_mem_area = area;
                     },
-                    TuiAction::SetMemViewMode(_) => {}
                 }
             }
 
@@ -105,10 +104,11 @@ impl Cpu {
                     self.memory_manager.store_8(requested_mem_area.0 + requested_mem_area.1, 0);
                 }
 
-                let Ok(_) = self.info_sender.send(CpuTuiData {
+                let Ok(_) = self.info_sender.send(CpuInfo {
                     instruction_pointer: self.instruction_pointer,
                     registers: self.registers,
-                    memory_slice: self.memory_manager.ram().split_at(requested_mem_area.0 as usize).1.split_at(requested_mem_area.1 as usize).0.to_vec(),
+                    memory_slice: Box::from(self.memory_manager.ram().split_at(requested_mem_area.0 as usize).1.split_at(requested_mem_area.1 as usize).0),
+                    memory_slice_start: requested_mem_area.0,
                     state: self.state.clone(),
                     instr_per_sec: (instructions as u128 / max(run_time.as_millis() / 1000, 1)) as u32,
                 }) else {
@@ -307,4 +307,13 @@ pub enum EmuState {
     #[default]
     Paused,
     Running,
+}
+
+impl std::fmt::Display for EmuState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            EmuState::Paused => write!(f, "Paused"),
+            EmuState::Running => write!(f, "Running"),
+        }
+    }
 }

@@ -1,18 +1,14 @@
 use crate::emulator_controller::{ASCII_SCREEN_HEIGHT, ASCII_SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_WIDTH};
-use pixels::{Pixels, ScalingMode, SurfaceTexture};
+use eframe::egui;
+use eframe::egui::{Key, TextureOptions, Vec2};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use winit::application::ApplicationHandler;
-use winit::event::WindowEvent;
-use winit::event_loop::ActiveEventLoop;
-use winit::keyboard::{Key, NamedKey};
-use winit::window::{Window, WindowAttributes, WindowId};
 
 pub struct Screen {
-    window: Option<Arc<Window>>,
-    pixels: Option<Pixels<'static>>,
     data_receiver: Receiver<ScreenData>,
+    frame_buffer: Vec<u8>,
+    texture: Option<egui::TextureHandle>,
+
     shutdown_requested: Arc<Mutex<bool>>,
     key_sender: Sender<u8>,
 
@@ -29,9 +25,10 @@ impl Screen {
         key_sender: Sender<u8>,
     ) -> Self {
         Screen {
-            window: None,
-            pixels: None,
+            frame_buffer: vec![0; (ASCII_SCREEN_WIDTH * 8 * ASCII_SCREEN_HEIGHT * 8 * 4) as usize],
             data_receiver,
+            texture: None,
+
             shutdown_requested,
             key_sender,
 
@@ -42,141 +39,143 @@ impl Screen {
     }
 }
 
-impl ApplicationHandler for Screen {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() { return; }
+impl Screen {
+    pub fn draw(&mut self, ui: &mut egui::Ui) {
+        if ui.ctx().input(|i| i.viewport().close_requested()) {
+            *self.shutdown_requested.lock().as_deref_mut().unwrap() = true;
+            return;
+        }
 
-        let window_attributes = WindowAttributes::default();
-        let window = event_loop.create_window(window_attributes).unwrap();
-        let window = Arc::new(window);
-        self.window = Some(window.clone());
+        self.update_setting();
+        self.check_keyboard_input(ui);
+        self.update_frame_buffer();
 
-        let physical_window_size = window.inner_size();
-        let surface_texture = SurfaceTexture::new(
-            physical_window_size.width,
-            physical_window_size.height,
-            window.clone(),
+        let (width, height) = self.get_curr_dimensions();
+
+        let color_image = egui::ColorImage::from_rgba_unmultiplied(
+            [width as usize, height as usize],
+            &self.frame_buffer,
         );
 
-        let mut pixels = Pixels::new(ASCII_SCREEN_WIDTH *8, ASCII_SCREEN_HEIGHT *8, surface_texture).unwrap();
-        pixels.set_scaling_mode(ScalingMode::PixelPerfect);
-        pixels.render().unwrap();
-        self.pixels = Some(pixels);
+        match &mut self.texture {
+            Some(texture) => { texture.set(color_image, TextureOptions::NEAREST); }
+            None => {
+                self.texture = Some(ui.ctx().load_texture(
+                    "emulator_screen",
+                    color_image,
+                    TextureOptions::NEAREST
+                ));
+            }
+        }
 
-        window.request_redraw();
+        let choose_width = ui.available_height() / 9. > ui.available_width() / 16.;
+        let scale_factor = (
+            if choose_width { ui.available_width() } else { ui.available_height() } as u32 / if choose_width { width } else { height }
+        ) as f32;
+
+        let image = egui::Image::new(self.texture.as_ref().unwrap())
+            .fit_to_exact_size(Vec2::new(width as f32 * scale_factor, height as f32 * scale_factor));
+        ui.add(image);
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _window_id: WindowId, event: WindowEvent) {
-        match event {
-            WindowEvent::CloseRequested => {
-                *self.shutdown_requested.lock().as_deref_mut().unwrap() = true;
-                event_loop.exit();
-            }
-            WindowEvent::RedrawRequested => {
-                let Some(window) = &self.window else { return; };
+
+    fn check_keyboard_input(&mut self, ui: &mut egui::Ui) {
+        let pressed_key: Option<Key> = ui.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                egui::Event::Text(text) => {
+                    for char in text.chars() {
+                        if char == '\n' {
+                            self.key_sender.send(13).expect("Couldnt send character");
+                        } else {
+                            self.key_sender.send(char as u8).expect("Couldnt send character");
+                        }
+                    }
+                    None
+                },
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                } => Some(*key),
+                _ => None,
+            })
+        });
+
+        let Some(key) = pressed_key else { return; };
 
 
-                let mut newest_frame = None;
-                while let Ok(setting) = self.data_receiver.try_recv() {
-                    match setting {
-                        ScreenData::Setting { option, value } => {
-                            if option == 0 {
-                                // Change mode
-                                match value {
-                                    0 => {
-                                        self.current_mode = ScreenMode::Ascii8;
-                                        let Some(pixels) = &mut self.pixels else { return; };
-                                        pixels.resize_buffer(ASCII_SCREEN_WIDTH *8, ASCII_SCREEN_HEIGHT *8)
-                                            .expect("Could not resize pixels buffer");
-                                    },
-                                    1 => {
-                                        self.current_mode = ScreenMode::Ascii32;
-                                        let Some(pixels) = &mut self.pixels else { return; };
-                                        pixels.resize_buffer(ASCII_SCREEN_WIDTH *8, ASCII_SCREEN_HEIGHT *8)
-                                            .expect("Could not resize pixels buffer");
-                                    }
-                                    3 => {
-                                        self.current_mode = ScreenMode::Pixel32;
-                                        let Some(pixels) = &mut self.pixels else { return; };
-                                        pixels.resize_buffer(SCREEN_WIDTH, SCREEN_HEIGHT)
-                                            .expect("Could not resize pixels buffer");
-                                    },
-                                    _ => panic!("Invalid screen mode received.")
-                                }
-                            } else {
-                                self.settings[option as usize - 1] = value;
+
+        if let Some(key) = match &key {
+            Key::ArrowLeft => Some(37),
+            Key::ArrowUp => Some(38),
+            Key::ArrowRight => Some(39),
+            Key::ArrowDown => Some(40),
+            Key::Backspace => Some(8),
+            _ => None,
+        } {
+            self.key_sender.send(key).expect("Couldnt send character");
+        };
+
+    }
+
+
+    fn update_setting(&mut self) {
+        while let Ok(setting) = self.data_receiver.try_recv() {
+            match setting {
+                ScreenData::Setting { option, value } => {
+                    if option == 0 {
+                        // Change mode
+                        match value {
+                            0 => {
+                                self.current_mode = ScreenMode::Ascii8;
+                                self.frame_buffer.resize((ASCII_SCREEN_WIDTH * 8 * ASCII_SCREEN_HEIGHT * 8 * 4) as usize, 0);
+                            },
+                            1 => {
+                                self.current_mode = ScreenMode::Ascii32;
+                                self.frame_buffer.resize((ASCII_SCREEN_WIDTH * 8 * ASCII_SCREEN_HEIGHT * 8 * 4) as usize, 0);
                             }
+                            3 => {
+                                self.current_mode = ScreenMode::Pixel32;
+                                self.frame_buffer.resize((SCREEN_WIDTH * SCREEN_HEIGHT * 4) as usize, 0);
+                            },
+                            _ => panic!("Invalid screen mode received.")
                         }
-                        ScreenData::Data(data) => {
-                            newest_frame = Some(data);
-                        }
-                    }
-
-                }
-                
-                if let Some(new_data) = newest_frame {
-                    self.screen_data = new_data.to_vec();
-                }
-
-                let Some(pixels) = self.pixels.as_mut() else { return; };
-                match self.current_mode {
-                    ScreenMode::Pixel32 => {
-                        let frame_len = pixels.frame().len();
-                        if self.screen_data.len() >= frame_len {
-                            let start = self.settings[0] as usize;
-                            pixels.frame_mut().copy_from_slice(&self.screen_data.as_slice()[start..start+frame_len]);
-                        }
-                    }
-                    ScreenMode::Ascii8 => {
-                        let frame = pixels.frame_mut();
-                        render_ascii8(frame, self.settings[1], self.settings[2], self.screen_data.as_slice());
-                    }
-                    ScreenMode::Ascii32 => {
-                        let frame = pixels.frame_mut();
-                        render_ascii_32(frame, self.screen_data.as_slice());
+                    } else {
+                        self.settings[option as usize - 1] = value;
                     }
                 }
-
-                pixels.render().unwrap();
-
-                if self.shutdown_requested.lock().unwrap().clone() {
-                    event_loop.exit();
+                ScreenData::Data(data) => {
+                    self.screen_data = data.to_vec();
                 }
-
-                std::thread::sleep(Duration::from_millis(33));
-                window.request_redraw();
             }
-            WindowEvent::KeyboardInput { device_id: _, event, is_synthetic: _ } => {
-                if event.state == winit::event::ElementState::Released { return; }
-                if let Some(text) = event.text {
-                    for c in text.as_bytes() {
-                        self.key_sender.send(*c).expect("Couldnt send character");
-                    }
-                } else {
-                    if let Some(key) = match &event.logical_key {
-                        Key::Named(NamedKey::ArrowLeft) => Some(37),
-                        Key::Named(NamedKey::ArrowUp) => Some(38),
-                        Key::Named(NamedKey::ArrowRight) => Some(39),
-                        Key::Named(NamedKey::ArrowDown) => Some(40),
-                        Key::Named(NamedKey::Backspace) => Some(8),
-                        _ => None,
-                    } {
-                        self.key_sender.send(key).expect("Couldnt send character");
-                    };
+
+        }
+    }
+
+    fn update_frame_buffer(&mut self) {
+        match self.current_mode {
+            ScreenMode::Pixel32 => {
+                let frame_len = self.frame_buffer.len();
+                if self.screen_data.len() >= frame_len {
+                    let start = self.settings[0] as usize;
+                    self.frame_buffer.copy_from_slice(&self.screen_data.as_slice()[start..start+frame_len]);
                 }
-
             }
-            WindowEvent::Resized(new_size) => {
-                let Some(window) = &self.window else { return; };
-                let Some(pixels) = self.pixels.as_mut() else { return; };
-
-                pixels
-                    .resize_surface(new_size.width, new_size.height)
-                    .unwrap();
-
-                window.request_redraw();
+            ScreenMode::Ascii8 => {
+                render_ascii8(&mut self.frame_buffer, self.settings[1], self.settings[2], self.screen_data.as_slice());
             }
-            _ => {}
+            ScreenMode::Ascii32 => {
+                render_ascii_32(&mut self.frame_buffer, self.screen_data.as_slice());
+            }
+        }
+    }
+
+    fn get_curr_dimensions(&self) -> (u32, u32) {
+        match self.current_mode {
+            ScreenMode::Pixel32 => (SCREEN_WIDTH, SCREEN_HEIGHT),
+            ScreenMode::Ascii8 => (ASCII_SCREEN_WIDTH * 8, ASCII_SCREEN_HEIGHT * 8),
+            ScreenMode::Ascii32 => (ASCII_SCREEN_WIDTH * 8, ASCII_SCREEN_HEIGHT * 8),
         }
     }
 }
