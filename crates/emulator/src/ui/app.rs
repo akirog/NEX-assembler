@@ -43,7 +43,6 @@ const FOREGROUND_INSTRUCTION_POINTER: Color32 = Color32::from_rgb(255, 210, 90);
 pub struct EmulatorApp {
     emulator_data: CpuInfo,
     cli: EmuAppCli,
-    scroll_offset: isize,
     mem_start: u32,
     mem_size: usize,
     info_receiver: Receiver<CpuInfo>,
@@ -57,7 +56,6 @@ impl EmulatorApp {
         EmulatorApp {
             cli: EmuAppCli::new(),
             emulator_data: CpuInfo::default(),
-            scroll_offset: 0,
             mem_start: 0,
             mem_size: 10,
             info_receiver,
@@ -71,6 +69,10 @@ impl EmulatorApp {
 
 impl eframe::App for EmulatorApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if self.shutdown_requested.lock().unwrap().clone() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+
         let viewport_id = egui::ViewportId::from_hash_of("emulator_screen");
         let builder = egui::ViewportBuilder::default()
             .with_title("NEX emulator screen")
@@ -133,7 +135,7 @@ impl eframe::App for EmulatorApp {
             self.draw_memory(ui);
         });
 
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
     }
 }
 
@@ -207,6 +209,9 @@ impl EmulatorApp {
                 .column(Column::remainder())
                 .body(|body| {
                     let row_count = 0x20000;
+                    let old_mem_start = self.mem_start;
+                    let old_mem_size = self.mem_size;
+
                     self.mem_start = u32::MAX;
 
                     body.rows(row_height, row_count, |mut row| {
@@ -238,7 +243,9 @@ impl EmulatorApp {
                         });
                     });
 
-                    self.action_sender.send(TuiAction::UpdateMemArea((self.mem_start, self.mem_size as u32))).unwrap();
+                    if old_mem_start != self.mem_start || old_mem_size != self.mem_size {
+                        self.action_sender.send(TuiAction::UpdateMemArea((self.mem_start, self.mem_size as u32))).unwrap();
+                    }
                 });
         });
     }

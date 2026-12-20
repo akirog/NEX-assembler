@@ -80,8 +80,9 @@ impl Screen {
 
 
     fn check_keyboard_input(&mut self, ui: &mut egui::Ui) {
-        let pressed_key: Option<Key> = ui.input(|i| {
-            i.events.iter().find_map(|event| match event {
+
+        for event in ui.input(|i| i.events.clone()) {
+            match event {
                 egui::Event::Text(text) => {
                     for char in text.chars() {
                         if char == '\n' {
@@ -90,32 +91,27 @@ impl Screen {
                             self.key_sender.send(char as u8).expect("Couldnt send character");
                         }
                     }
-                    None
                 },
                 egui::Event::Key {
                     key,
                     pressed: true,
                     repeat: false,
                     ..
-                } => Some(*key),
-                _ => None,
-            })
-        });
-
-        let Some(key) = pressed_key else { return; };
-
-
-
-        if let Some(key) = match &key {
-            Key::ArrowLeft => Some(37),
-            Key::ArrowUp => Some(38),
-            Key::ArrowRight => Some(39),
-            Key::ArrowDown => Some(40),
-            Key::Backspace => Some(8),
-            _ => None,
-        } {
-            self.key_sender.send(key).expect("Couldnt send character");
-        };
+                } => {
+                    if let Some(key) = match &key {
+                        Key::ArrowLeft => Some(37),
+                        Key::ArrowUp => Some(38),
+                        Key::ArrowRight => Some(39),
+                        Key::ArrowDown => Some(40),
+                        Key::Backspace => Some(8),
+                        _ => None,
+                    } {
+                        self.key_sender.send(key).expect("Couldnt send character");
+                    };
+                },
+                _ => {},
+            }
+        }
 
     }
 

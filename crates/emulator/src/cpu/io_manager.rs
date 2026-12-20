@@ -22,7 +22,14 @@ impl IoManager {
             RegIoKind::Halt => IoAction::Halt,
             RegIoKind::Time => IoAction::StoreReg(chrono::Local::now().timestamp_millis() as u32),
             RegIoKind::Keyboard => {
-                let key = self.key_buffer.try_recv().unwrap_or_else(|_| 0);
+                let key = match self.key_buffer.try_recv() {
+                    Ok(key) => {
+                        println!("Key: {}", key);
+                        key
+                    },
+                    Err(_) => return IoAction::StoreReg(0),
+                };
+
 
                 IoAction::StoreReg(key as u32)
             },
