@@ -34,7 +34,8 @@ impl EmuAppCli {
 
         Panel::bottom("Console input").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.visuals_mut().selection.stroke = Stroke::new(0.0, Color32::TRANSPARENT);
+                ui.visuals_mut().selection.stroke = Stroke::NONE;
+                ui.visuals_mut().widgets.hovered.bg_stroke = Stroke::NONE;
                 let response = ui.add(TextEdit::singleline(&mut self.console_input)
                     .prefix("> ")
                     .text_color(FOREGROUND_TEXT)
@@ -228,6 +229,5 @@ impl EmuAppCli {
         self.print_line("run: start executing automatically");
         self.print_line("stop: stop executing automatically");
         self.print_line("mem [addr]: sets memory view address");
-        self.print_line("view [mode]: sets memory view mode to mode, available modes are normal and character");
     }
 }
