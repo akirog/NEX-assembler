@@ -46,9 +46,11 @@ impl Screen {
             return;
         }
 
-        self.update_setting();
+        let should_redraw = self.get_data_from_cpu();
         self.check_keyboard_input(ui);
-        self.update_frame_buffer();
+        if should_redraw {
+            self.redraw_frame_buffer();
+        }
 
         let (width, height) = self.get_curr_dimensions();
 
@@ -116,12 +118,16 @@ impl Screen {
     }
 
 
-    fn update_setting(&mut self) {
+    fn get_data_from_cpu(&mut self) -> bool {
+        let mut should_redraw = false;
+
         while let Ok(setting) = self.data_receiver.try_recv() {
             match setting {
                 ScreenData::Setting { option, value } => {
                     if option == 0 {
                         // Change mode
+                        let old_mode = self.current_mode.clone();
+
                         match value {
                             0 => {
                                 self.current_mode = ScreenMode::Ascii8;
@@ -137,19 +143,26 @@ impl Screen {
                             },
                             _ => panic!("Invalid screen mode received.")
                         }
+
+                        if std::mem::discriminant(&old_mode) != std::mem::discriminant(&self.current_mode) {
+                            should_redraw = true;
+                        }
                     } else {
                         self.settings[option as usize - 1] = value;
+                        should_redraw = true;
                     }
                 }
                 ScreenData::Data(data) => {
                     self.screen_data = data.to_vec();
+                    should_redraw = true;
                 }
             }
-
         }
+
+        should_redraw
     }
 
-    fn update_frame_buffer(&mut self) {
+    fn redraw_frame_buffer(&mut self) {
         match self.current_mode {
             ScreenMode::Pixel32 => {
                 let frame_len = self.frame_buffer.len();
@@ -310,6 +323,7 @@ fn get_char_bitmap(c: char) -> [u8; 8] {
 }
 
 
+#[derive(Clone)]
 enum ScreenMode {
     Ascii8,
     Ascii32,

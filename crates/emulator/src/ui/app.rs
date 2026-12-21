@@ -12,23 +12,23 @@ use std::sync::{Arc, Mutex};
 const BACKGROUND_WINDOW: Color32 = Color32::from_rgb(20, 20, 23);        // #141417
 const BACKGROUND_PANEL: Color32 = Color32::from_rgb(26, 26, 30);         // #1a1a1e
 const BACKGROUND_ZEBRA_ROW: Color32 = Color32::from_rgb(31, 31, 36);     // #1f1f24
-const BACKGROUND_STACK_OR_BASE_POINTER_ROW: Color32 = Color32::from_rgb(50, 50, 55); // #323237
-const BACKGROUND_INSTRUCTION_POINTER_ROW: Color32 = Color32::from_rgb(70, 55, 15);   // #46370f
+const _BACKGROUND_STACK_OR_BASE_POINTER_ROW: Color32 = Color32::from_rgb(50, 50, 55); // #323237
+const _BACKGROUND_INSTRUCTION_POINTER_ROW: Color32 = Color32::from_rgb(70, 55, 15);   // #46370f
 
 // Buttons and lines
-const BACKGROUND_BUTTON: Color32 = Color32::from_rgb(34, 34, 39);        // #222227
-const BACKGROUND_BUTTON_HOVER: Color32 = Color32::from_rgb(44, 44, 50);  // #2c2c32
-const BACKGROUND_BUTTON_ACTIVE: Color32 = Color32::from_rgb(52, 52, 59); // #34343b
-const BORDER_BUTTON: Color32 = Color32::from_rgb(52, 52, 59);            // #34343b
-const BORDER_HAIRLINE: Color32 = Color32::from_rgb(43, 43, 49);          // #2b2b31
-const BORDER_FOCUS: Color32 = Color32::from_rgb(110, 170, 220);          // #6eaadc
+const _BACKGROUND_BUTTON: Color32 = Color32::from_rgb(34, 34, 39);        // #222227
+const _BACKGROUND_BUTTON_HOVER: Color32 = Color32::from_rgb(44, 44, 50);  // #2c2c32
+const _BACKGROUND_BUTTON_ACTIVE: Color32 = Color32::from_rgb(52, 52, 59); // #34343b
+const _BORDER_BUTTON: Color32 = Color32::from_rgb(52, 52, 59);            // #34343b
+const _BORDER_HAIRLINE: Color32 = Color32::from_rgb(43, 43, 49);          // #2b2b31
+const _BORDER_FOCUS: Color32 = Color32::from_rgb(110, 170, 220);          // #6eaadc
 
 // Text
-const FOREGROUND_TEXT: Color32 = Color32::from_rgb(220, 220, 230);       // #dcdce6
-const FOREGROUND_SECONDARY_TEXT: Color32 = Color32::from_rgb(168, 168, 178); // #a8a8b2
-const FOREGROUND_TAG_TEXT: Color32 = Color32::from_rgb(180, 180, 189);   // #b4b4bd
+pub const FOREGROUND_TEXT: Color32 = Color32::from_rgb(220, 220, 230);       // #dcdce6
+const _FOREGROUND_SECONDARY_TEXT: Color32 = Color32::from_rgb(168, 168, 178); // #a8a8b2
+const _FOREGROUND_TAG_TEXT: Color32 = Color32::from_rgb(180, 180, 189);   // #b4b4bd
 const FOREGROUND_MUTED_TEXT: Color32 = Color32::from_rgb(141, 141, 151); // #8d8d97
-const FOREGROUND_ZERO_BYTE: Color32 = Color32::from_rgb(133, 133, 143);  // #85858f
+const _FOREGROUND_ZERO_BYTE: Color32 = Color32::from_rgb(133, 133, 143);  // #85858f
 
 // Memory view columns and state
 const FOREGROUND_ADDRESS: Color32 = Color32::from_rgb(110, 170, 220);    // #6eaadc
@@ -57,7 +57,7 @@ impl EmulatorApp {
             cli: EmuAppCli::new(),
             emulator_data: CpuInfo::default(),
             mem_start: 0,
-            mem_size: 10,
+            mem_size: 0,
             info_receiver,
             action_sender,
             shutdown_requested,
@@ -83,13 +83,6 @@ impl eframe::App for EmulatorApp {
         });
 
 
-        while let Ok(info) = self.info_receiver.try_recv() {
-            self.emulator_data = info;
-        }
-
-
-        ui.set_visuals(Visuals::dark());
-        ui.style_mut().visuals.panel_fill = BACKGROUND_PANEL;
 
         let mut font_definitions = FontDefinitions::default();
 
@@ -103,12 +96,27 @@ impl eframe::App for EmulatorApp {
                 .insert(0, "jetbrains_mono".to_owned());
         }
 
-        ui.set_fonts(font_definitions);
 
-        ui.style_mut().visuals.panel_fill = BACKGROUND_PANEL;
-        ui.style_mut().visuals.extreme_bg_color = BACKGROUND_WINDOW;
-        ui.style_mut().visuals.faint_bg_color = BACKGROUND_ZEBRA_ROW;
-        ui.style_mut().visuals.override_text_color = Some(FOREGROUND_MUTED_TEXT);
+
+        while let Ok(info) = self.info_receiver.try_recv() {
+            self.emulator_data = info;
+        }
+
+        {
+            let ctx = ui.ctx();
+
+            ctx.set_visuals(Visuals::dark());
+            ctx.global_style_mut(|v| v.visuals.panel_fill = BACKGROUND_PANEL);
+
+            ctx.set_fonts(font_definitions);
+
+            ctx.global_style_mut(|v| v.visuals.panel_fill = BACKGROUND_PANEL);
+            ctx.global_style_mut(|v| v.visuals.extreme_bg_color = BACKGROUND_WINDOW);
+            ctx.global_style_mut(|v| v.visuals.faint_bg_color = BACKGROUND_ZEBRA_ROW);
+            ctx.global_style_mut(|v| v.visuals.override_text_color = Some(FOREGROUND_MUTED_TEXT));
+        }
+
+
 
 
         let uniform_frame = egui::Frame::new()
@@ -119,7 +127,7 @@ impl eframe::App for EmulatorApp {
         Panel::top("top_panel").frame(uniform_frame).show(ui, |ui| {
             self.draw_header_bar(ui);
         });
-        Panel::bottom("Console").frame(uniform_frame).show(ui, |ui| {
+        Panel::bottom("Console").default_size(180.).frame(uniform_frame).show(ui, |ui| {
             let action = self.draw_console(ui);
 
             if let Some(action) = action {
@@ -150,7 +158,8 @@ impl EmulatorApp {
             );
 
             ui.add_space(20.);
-            ui.label(format!("state: {}", self.emulator_data.state));
+            ui.label("state: ");
+            ui.label(RichText::new(format!("{}", self.emulator_data.state)).color(FOREGROUND_RUNNING));
             ui.add_space(20.);
             ui.label("instruction pointer: ");
             ui.label(RichText::new(format!("{:#010X}", self.emulator_data.instruction_pointer)).color(FOREGROUND_INSTRUCTION_POINTER));

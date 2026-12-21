@@ -78,7 +78,7 @@ impl EmulatorController {
             shutdown_requested.clone()
         );
 
-        let mut screen = Screen::new(
+        let screen = Screen::new(
             screen_data_receiver,
             shutdown_requested.clone(),
             key_sender,

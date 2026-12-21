@@ -1,6 +1,6 @@
-use crate::ui::app::TuiAction;
+use crate::ui::app::{TuiAction, FOREGROUND_TEXT};
 use eframe::egui;
-use eframe::egui::{Color32, Stroke, TextEdit};
+use eframe::egui::{CentralPanel, Color32, Panel, RichText, ScrollArea, Stroke, TextEdit, Vec2};
 use std::cmp::{max, min};
 
 pub struct EmuAppCli {
@@ -16,7 +16,7 @@ impl EmuAppCli {
         Self {
             command_history: Vec::new(),
             command_pointer: None,
-            console_lines: Vec::new(),
+            console_lines: vec!["NEX emulator. type help for commands.".to_string()],
             console_input: String::new(),
             cursor_pos: 0,
         }
@@ -26,20 +26,41 @@ impl EmuAppCli {
 
         let mut action = None;
 
-        ui.label(format!("{}", self.console_lines.join("\n")));
 
-        ui.horizontal(|ui| {
-            ui.label("> ");
-            ui.visuals_mut().selection.stroke = Stroke::new(0.0, Color32::TRANSPARENT);
-            let response = ui.add(TextEdit::singleline(&mut self.console_input)
-                .background_color(Color32::TRANSPARENT)
-            );
-
-            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                action = self.handle_enter().unwrap();
-                response.request_focus();
-            }
+        Panel::top("Console title").show(ui, |ui| {
+            ui.label(RichText::new("Console").strong());
         });
+
+
+        Panel::bottom("Console input").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.visuals_mut().selection.stroke = Stroke::new(0.0, Color32::TRANSPARENT);
+                let response = ui.add(TextEdit::singleline(&mut self.console_input)
+                    .prefix("> ")
+                    .text_color(FOREGROUND_TEXT)
+                    .background_color(Color32::TRANSPARENT)
+                    .margin(Vec2::new(0.0, 0.0))
+                );
+
+                if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    action = self.handle_enter().unwrap();
+                    response.request_focus();
+                }
+            });
+        });
+
+        CentralPanel::default().show(ui, |ui| {
+            ScrollArea::vertical()
+                .stick_to_bottom(true)
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    for console_line in &self.console_lines {
+                        ui.label(console_line);
+                    }
+                });
+        });
+
+
 
         action
     }
