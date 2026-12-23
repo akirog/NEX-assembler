@@ -11,26 +11,14 @@ use std::sync::{Arc, Mutex};
 use crate::cpu::cpu::CpuExecutionState;
 
 // Backgrounds
-const BACKGROUND_WINDOW: Color32 = Color32::from_rgb(20, 20, 23);        // #141417
-const BACKGROUND_PANEL: Color32 = Color32::from_rgb(26, 26, 30);         // #1a1a1e
-const BACKGROUND_ZEBRA_ROW: Color32 = Color32::from_rgb(31, 31, 36);     // #1f1f24
+const BACKGROUND_PRIMARY: Color32 = Color32::from_rgb(20, 20, 23);
+const BACKGROUND_SECONDARY: Color32 = Color32::from_rgb(26, 26, 30);
 const BACKGROUND_STACK_OR_BASE_POINTER_ROW: Color32 = Color32::from_rgb(50, 50, 55); // #323237
 const BACKGROUND_INSTRUCTION_POINTER_ROW: Color32 = Color32::from_rgb(70, 55, 15);   // #46370f
 
-// Buttons and lines
-const _BACKGROUND_BUTTON: Color32 = Color32::from_rgb(34, 34, 39);        // #222227
-const _BACKGROUND_BUTTON_HOVER: Color32 = Color32::from_rgb(44, 44, 50);  // #2c2c32
-const _BACKGROUND_BUTTON_ACTIVE: Color32 = Color32::from_rgb(52, 52, 59); // #34343b
-const _BORDER_BUTTON: Color32 = Color32::from_rgb(52, 52, 59);            // #34343b
-const _BORDER_HAIRLINE: Color32 = Color32::from_rgb(43, 43, 49);          // #2b2b31
-const _BORDER_FOCUS: Color32 = Color32::from_rgb(110, 170, 220);          // #6eaadc
-
 // Text
 pub const FOREGROUND_TEXT: Color32 = Color32::from_rgb(220, 220, 230);       // #dcdce6
-const _FOREGROUND_SECONDARY_TEXT: Color32 = Color32::from_rgb(168, 168, 178); // #a8a8b2
-const _FOREGROUND_TAG_TEXT: Color32 = Color32::from_rgb(180, 180, 189);   // #b4b4bd
 const FOREGROUND_MUTED_TEXT: Color32 = Color32::from_rgb(141, 141, 151); // #8d8d97
-const _FOREGROUND_ZERO_BYTE: Color32 = Color32::from_rgb(133, 133, 143);  // #85858f
 
 // Memory view columns and state
 const FOREGROUND_ADDRESS: Color32 = Color32::from_rgb(110, 170, 220);    // #6eaadc
@@ -141,40 +129,73 @@ impl eframe::App for EmulatorApp {
         {
             let ctx = ui.ctx();
 
-            ctx.set_visuals(Visuals::dark());
-            ctx.global_style_mut(|v| v.visuals.panel_fill = BACKGROUND_PANEL);
+            let mut visuals = Visuals::dark();
+            visuals.window_fill = BACKGROUND_SECONDARY;
+            visuals.panel_fill = BACKGROUND_PRIMARY;
+            visuals.faint_bg_color = BACKGROUND_SECONDARY;
+            visuals.override_text_color = Some(FOREGROUND_MUTED_TEXT);
 
+
+            ctx.set_visuals(visuals);
             ctx.set_fonts(font_definitions);
-
-            ctx.global_style_mut(|v| v.visuals.panel_fill = BACKGROUND_PANEL);
-            ctx.global_style_mut(|v| v.visuals.extreme_bg_color = BACKGROUND_WINDOW);
-            ctx.global_style_mut(|v| v.visuals.faint_bg_color = BACKGROUND_ZEBRA_ROW);
-            ctx.global_style_mut(|v| v.visuals.override_text_color = Some(FOREGROUND_MUTED_TEXT));
         }
 
-
-
         let uniform_frame = egui::Frame::new()
-            .inner_margin(Vec2::new(0.0, 8.0))
-            .fill(BACKGROUND_PANEL);
+            .inner_margin(Vec2::new(8.0, 8.0))
+            .fill(BACKGROUND_PRIMARY)
+            .corner_radius(10.0)
+            .outer_margin(2.5);
 
 
-        Panel::top("top_panel").show(ui, |ui| {
-            self.draw_header_bar(ui);
-        });
-        Panel::bottom("Console").default_size(180.).min_size(120.).resizable(true).frame(uniform_frame).show(ui, |ui| {
-            self.cli.draw(ui, &mut self.action_sender);
+        ui.scope(|ui| {
+            ui.style_mut().visuals.panel_fill = BACKGROUND_SECONDARY;
+            Panel::top("top_panel")
+                .show_separator_line(false)
+                .show(ui, |ui|
+                    {
+
+                        self.draw_header_bar(ui);
+                    });
         });
 
 
-        Panel::left("Registers").frame(uniform_frame).show(ui, |ui| {
-            self.draw_registers(ui);
-        });
-        CentralPanel::default().frame(uniform_frame).show(ui, |ui| {
-            self.draw_memory(ui);
-        });
+        Panel::bottom("Console")
+            .show_separator_line(false)
+            .default_size(180.)
+            .min_size(120.)
+            .resizable(true)
+            .frame(uniform_frame)
+            .show(ui, |ui|
+            {
+                self.cli.draw(ui, &mut self.action_sender);
+            });
+
+
+        Panel::left("Registers")
+            .show_separator_line(false)
+            .frame(uniform_frame)
+            .show(ui, |ui|
+            {
+                self.draw_registers(ui);
+            });
+
+        CentralPanel::default()
+            .frame(uniform_frame)
+            .show(ui, |ui|
+            {
+             self.draw_memory(ui);
+            });
 
         ui.ctx().request_repaint();
+    }
+
+    fn clear_color(&self, _visuals: &Visuals) -> [f32; 4] {
+        [
+            (BACKGROUND_SECONDARY.r() as f32) / 255.,
+            (BACKGROUND_SECONDARY.g() as f32) / 255.,
+            (BACKGROUND_SECONDARY.b() as f32) / 255.,
+            1.
+        ]
     }
 }
 
