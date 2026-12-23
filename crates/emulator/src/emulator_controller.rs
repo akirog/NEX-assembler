@@ -1,7 +1,7 @@
-use crate::cpu::cpu::{Cpu, EmuState, REGISTER_COUNT};
+use crate::cpu::cpu::{Cpu, CpuExecutionState, REGISTER_COUNT};
 use crate::cpu::gpu::Gpu;
 use crate::cpu::screen::{Screen, ScreenData};
-use crate::ui::app::{EmulatorApp, TuiAction};
+use crate::ui::app::{EmulatorApp, EmuAppAction};
 use std::sync::{Arc, Mutex};
 
 
@@ -40,7 +40,7 @@ impl EmulatorController {
             std::sync::mpsc::channel::<CpuInfo>();
 
         let (tui_action_sender, tui_action_receiver) =
-            std::sync::mpsc::channel::<TuiAction>();
+            std::sync::mpsc::channel::<EmuAppAction>();
 
         let (gpu_memory_update_sender, gpu_memory_update_receiver) =
             std::sync::mpsc::channel::<GpuMemUpdate>();
@@ -60,8 +60,8 @@ impl EmulatorController {
             key_receiver,
             screen_data_sender.clone(),
             match auto_run {
-                true => EmuState::Running,
-                false => EmuState::Paused,
+                true => CpuExecutionState::Running,
+                false => CpuExecutionState::Paused,
             }
         );
         if let Some(rom_path) = rom_init {
@@ -124,7 +124,7 @@ pub struct CpuInfo {
     pub registers: [u32; REGISTER_COUNT],
     pub memory_slice: Box<[u8]>,
     pub memory_slice_start: u32,
-    pub state: EmuState,
+    pub state: CpuExecutionState,
     pub instr_per_sec: u32,
 }
 

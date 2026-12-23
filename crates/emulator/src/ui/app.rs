@@ -1,19 +1,21 @@
+use std::str::FromStr;
 use crate::cpu::screen::Screen;
 use crate::emulator_controller::{CpuInfo, ASCII_SCREEN_HEIGHT, ASCII_SCREEN_WIDTH};
 use crate::ui::cli::EmuAppCli;
 use eframe::egui;
-use eframe::egui::{CentralPanel, Color32, FontData, FontDefinitions, Panel, RichText, Stroke, Visuals};
+use eframe::egui::{CentralPanel, Color32, FontData, FontDefinitions, Panel, RichText, Stroke, Ui, Vec2, Visuals};
 use egui_extras::Column;
 use pretty_num::PrettyNumber;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
+use crate::cpu::cpu::CpuExecutionState;
 
 // Backgrounds
 const BACKGROUND_WINDOW: Color32 = Color32::from_rgb(20, 20, 23);        // #141417
 const BACKGROUND_PANEL: Color32 = Color32::from_rgb(26, 26, 30);         // #1a1a1e
 const BACKGROUND_ZEBRA_ROW: Color32 = Color32::from_rgb(31, 31, 36);     // #1f1f24
-const _BACKGROUND_STACK_OR_BASE_POINTER_ROW: Color32 = Color32::from_rgb(50, 50, 55); // #323237
-const _BACKGROUND_INSTRUCTION_POINTER_ROW: Color32 = Color32::from_rgb(70, 55, 15);   // #46370f
+const BACKGROUND_STACK_OR_BASE_POINTER_ROW: Color32 = Color32::from_rgb(50, 50, 55); // #323237
+const BACKGROUND_INSTRUCTION_POINTER_ROW: Color32 = Color32::from_rgb(70, 55, 15);   // #46370f
 
 // Buttons and lines
 const _BACKGROUND_BUTTON: Color32 = Color32::from_rgb(34, 34, 39);        // #222227
@@ -41,21 +43,55 @@ const FOREGROUND_INSTRUCTION_POINTER: Color32 = Color32::from_rgb(255, 210, 90);
 
 
 pub struct EmulatorApp {
-    emulator_data: CpuInfo,
+    cpu_data: CpuInfo,
     cli: EmuAppCli,
     mem_start: u32,
     mem_size: usize,
     info_receiver: Receiver<CpuInfo>,
-    action_sender: Sender<TuiAction>,
+    action_sender: Sender<EmuAppAction>,
     shutdown_requested: Arc<Mutex<bool>>,
     screen: Screen
 }
 
 impl EmulatorApp {
-    pub fn new(info_receiver: Receiver<CpuInfo>, action_sender: Sender<TuiAction>, shutdown_requested: Arc<Mutex<bool>>, screen: Screen) -> EmulatorApp {
+    pub fn new(info_receiver: Receiver<CpuInfo>, action_sender: Sender<EmuAppAction>, shutdown_requested: Arc<Mutex<bool>>, screen: Screen) -> EmulatorApp {
+        let cli = EmuAppCli::new()
+            .add_function(
+                "step",
+                "Step the emulator by one instruction",
+                |action_sender, args| {
+                    let Some(count) = args.get(1) else {
+                        action_sender.send(EmuAppAction::Step(1)).unwrap();
+                        return Ok(());
+                    };
+                    let Ok(count) = u32::from_str(count) else {
+                        return Err("Could not parse step count".to_string());
+                    };
+                    action_sender.send(EmuAppAction::Step(count)).unwrap();
+                    Ok(())
+                }
+            )
+            .add_function(
+                "run",
+                "Run the emulator automatically",
+                |action_sender, _args| {
+                    action_sender.send(EmuAppAction::Run).unwrap();
+                    Ok(())
+                }
+            )
+            .add_function(
+                "stop",
+                "Stop automatic execution",
+                |action_sender, _args| {
+                    action_sender.send(EmuAppAction::Stop).unwrap();
+                    Ok(())
+                }
+            );
+
+
         EmulatorApp {
-            cli: EmuAppCli::new(),
-            emulator_data: CpuInfo::default(),
+            cli,
+            cpu_data: CpuInfo::default(),
             mem_start: 0,
             mem_size: 0,
             info_receiver,
@@ -68,7 +104,7 @@ impl EmulatorApp {
 
 
 impl eframe::App for EmulatorApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         if self.shutdown_requested.lock().unwrap().clone() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -99,7 +135,7 @@ impl eframe::App for EmulatorApp {
 
 
         while let Ok(info) = self.info_receiver.try_recv() {
-            self.emulator_data = info;
+            self.cpu_data = info;
         }
 
         {
@@ -118,21 +154,16 @@ impl eframe::App for EmulatorApp {
 
 
 
-
         let uniform_frame = egui::Frame::new()
-            .inner_margin(8.0)
+            .inner_margin(Vec2::new(0.0, 8.0))
             .fill(BACKGROUND_PANEL);
 
 
-        Panel::top("top_panel").frame(uniform_frame).show(ui, |ui| {
+        Panel::top("top_panel").show(ui, |ui| {
             self.draw_header_bar(ui);
         });
-        Panel::bottom("Console").default_size(180.).frame(uniform_frame).show(ui, |ui| {
-            let action = self.draw_console(ui);
-
-            if let Some(action) = action {
-                self.action_sender.send(action).unwrap();
-            }
+        Panel::bottom("Console").default_size(180.).min_size(120.).resizable(true).frame(uniform_frame).show(ui, |ui| {
+            self.cli.draw(ui, &mut self.action_sender);
         });
 
 
@@ -148,9 +179,8 @@ impl eframe::App for EmulatorApp {
 }
 
 impl EmulatorApp {
-    fn draw_header_bar(&self, ui: &mut egui::Ui) {
+    fn draw_header_bar(&self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-
             ui.label(
                 RichText::new("NEX emulator")
                     .heading()
@@ -159,12 +189,15 @@ impl EmulatorApp {
 
             ui.add_space(20.);
             ui.label("state: ");
-            ui.label(RichText::new(format!("{}", self.emulator_data.state)).color(FOREGROUND_RUNNING));
+            ui.label(RichText::new(format!("{}", self.cpu_data.state)).color(match self.cpu_data.state {
+                CpuExecutionState::Running => FOREGROUND_RUNNING,
+                CpuExecutionState::Paused => FOREGROUND_INSTRUCTION_POINTER,
+            }));
             ui.add_space(20.);
             ui.label("instruction pointer: ");
-            ui.label(RichText::new(format!("{:#010X}", self.emulator_data.instruction_pointer)).color(FOREGROUND_INSTRUCTION_POINTER));
+            ui.label(RichText::new(format!("{:#010X}", self.cpu_data.instruction_pointer)).color(FOREGROUND_INSTRUCTION_POINTER));
             ui.add_space(20.);
-            ui.label(format!("instructions per sec: {}", self.emulator_data.instr_per_sec.pretty_format()));
+            ui.label(format!("instructions per sec: {}", self.cpu_data.instr_per_sec.pretty_format()));
         });
     }
 
@@ -177,8 +210,8 @@ impl EmulatorApp {
             ui.style_mut().visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
 
             egui_extras::TableBuilder::new(ui)
-                .column(Column::exact(60.0))
-                .column(Column::exact(180.0))
+                .column(Column::exact(60.))
+                .column(Column::remainder().at_least(180.))
                 .body(|body| {
                     body.rows(20., 32, |mut row| {
                         let row_idx = row.index();
@@ -187,7 +220,7 @@ impl EmulatorApp {
                            ui.label(format!("R{}:", row_idx));
                        });
                         row.col(|ui| {
-                           ui.label(format!("{:#010X}", self.emulator_data.registers[row_idx]));
+                           ui.label(format!("{:#010X}", self.cpu_data.registers[row_idx]));
                         });
                     });
                 });
@@ -206,11 +239,12 @@ impl EmulatorApp {
 
     }
 
-    fn draw_mem_normal(&mut self, ui: &mut egui::Ui) {
+    fn draw_mem_normal(&mut self, ui: &mut Ui) {
         let row_height = 20.;
 
         ui.vertical(|ui| {
             ui.style_mut().visuals.widgets.noninteractive.bg_stroke = Stroke::NONE;
+
 
             egui_extras::TableBuilder::new(ui)
                 .column(Column::exact(120.0))
@@ -232,10 +266,36 @@ impl EmulatorApp {
                             self.mem_size = (address - self.mem_start as usize) + 4;
                         }
 
+
+                        let paint_color = if address == self.cpu_data.instruction_pointer as usize ||
+                            [self.cpu_data.registers[30] as usize, self.cpu_data.registers[31] as usize]
+                            .contains(&address)
+                        {
+                            Some(
+                                if address == self.cpu_data.instruction_pointer as usize {
+                                    BACKGROUND_INSTRUCTION_POINTER_ROW
+                                } else {
+                                    BACKGROUND_STACK_OR_BASE_POINTER_ROW
+                                }
+                            )
+                        } else {
+                            None
+                        };
+
+                        let paint_bg = move |ui: &mut Ui| {
+                            if let Some(color) = paint_color {
+                                let gapless_rect = ui.max_rect().expand2(0.5 * ui.spacing().item_spacing);
+                                ui.painter().rect_filled(gapless_rect, 0.0, color);
+                            };
+                        };
+
+
                         row.col(|ui| {
+                            paint_bg(ui);
                             ui.label(RichText::new(format!("{:#010X}", address)).color(FOREGROUND_ADDRESS));
                         });
                         row.col(|ui| {
+                            paint_bg(ui);
                             ui.horizontal(|ui| {
                                 for i in 0..4 {
                                     ui.label(RichText::new(format!("{:02X}", self.safe_mem_get(address + i))).color(FOREGROUND_TEXT));
@@ -243,6 +303,7 @@ impl EmulatorApp {
                             });
                         });
                         row.col(|ui| {
+                            paint_bg(ui);
                             ui.horizontal(|ui| {
                                 for i in 0..4 {
                                     let value = self.safe_mem_get(address + i);
@@ -253,7 +314,7 @@ impl EmulatorApp {
                     });
 
                     if old_mem_start != self.mem_start || old_mem_size != self.mem_size {
-                        self.action_sender.send(TuiAction::UpdateMemArea((self.mem_start, self.mem_size as u32))).unwrap();
+                        self.action_sender.send(EmuAppAction::UpdateMemArea((self.mem_start, self.mem_size as u32))).unwrap();
                     }
                 });
         });
@@ -261,21 +322,14 @@ impl EmulatorApp {
 
 
 
-    fn draw_console(&mut self, ui: &mut egui::Ui) -> Option<TuiAction> {
-        self.cli.draw(ui)
-    }
-
-
-
-
     fn safe_mem_get(&self, address: usize) -> u8 {
-        if address < self.emulator_data.memory_slice_start as usize {
+        if address < self.cpu_data.memory_slice_start as usize {
             return 0;
         }
-        let index = address - self.emulator_data.memory_slice_start as usize;
+        let index = address - self.cpu_data.memory_slice_start as usize;
 
-        if index < self.emulator_data.memory_slice.len() {
-            self.emulator_data.memory_slice[address - self.emulator_data.memory_slice_start as usize]
+        if index < self.cpu_data.memory_slice.len() {
+            self.cpu_data.memory_slice[address - self.cpu_data.memory_slice_start as usize]
         } else {
             0
         }
@@ -284,8 +338,7 @@ impl EmulatorApp {
 
 
 #[derive(Clone)]
-pub enum TuiAction {
-    Quit,
+pub enum EmuAppAction {
     Step(u32),
     Run,
     Stop,

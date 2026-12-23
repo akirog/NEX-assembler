@@ -2,7 +2,7 @@ use crate::cpu::instruction_decoder::{CpuInstruction, CpuInstructionKind, ImmAri
 use crate::cpu::io_manager::{IoAction, IoManager};
 use crate::cpu::mem_manager::MemoryManager;
 use crate::emulator_controller::{CpuInfo, GpuMemUpdate};
-use crate::ui::app::TuiAction;
+use crate::ui::app::EmuAppAction;
 use std::cmp::max;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -18,9 +18,9 @@ pub struct Cpu {
     pub io_manager: IoManager,
     registers: [u32; REGISTER_COUNT],
     pub instruction_pointer: u32,
-    state: EmuState,
+    state: CpuExecutionState,
     info_sender: Sender<CpuInfo>,
-    action_receiver: Receiver<TuiAction>,
+    action_receiver: Receiver<EmuAppAction>,
     shutdown_requested: Arc<Mutex<bool>>
 }
 
@@ -29,11 +29,11 @@ pub struct Cpu {
 impl Cpu {
     pub fn new(
         info_sender: Sender<CpuInfo>,
-        action_receiver: Receiver<TuiAction>,
+        action_receiver: Receiver<EmuAppAction>,
         shutdown_requested: Arc<Mutex<bool>>,
         key_receiver: Receiver<u8>,
         screen_setting_sender: Sender<ScreenData>,
-        state: EmuState,
+        state: CpuExecutionState,
     ) -> Cpu {
         Cpu {
             instruction_decoder: InstructionDecoder::new(),
@@ -64,30 +64,29 @@ impl Cpu {
 
             while let Ok(action) = self.action_receiver.try_recv() {
                 match action {
-                    TuiAction::Quit => return,
-                    TuiAction::Step(count) => {
+                    EmuAppAction::Step(count) => {
                         for _ in 0..count {
                             let instruction = self.instruction_decoder.get_instruction(self.instruction_pointer, &self.memory_manager);
                             if self.execute_instruction(instruction) { break };
                         }
                     },
-                    TuiAction::Run => {
+                    EmuAppAction::Run => {
                         run_time = Duration::new(0, 0);
                         instructions = 0;
-                        self.state = EmuState::Running
+                        self.state = CpuExecutionState::Running
                     },
-                    TuiAction::Stop => {
-                        self.state = EmuState::Paused
+                    EmuAppAction::Stop => {
+                        self.state = CpuExecutionState::Paused
                     },
-                    TuiAction::UpdateMemArea(area) => {
+                    EmuAppAction::UpdateMemArea(area) => {
                         requested_mem_area = area;
                     },
                 }
             }
 
             match self.state {
-                EmuState::Paused => { std::thread::sleep(Duration::from_millis(20)); },
-                EmuState::Running => {
+                CpuExecutionState::Paused => { std::thread::sleep(Duration::from_millis(20)); },
+                CpuExecutionState::Running => {
                     let start_time = Instant::now();
                     const COUNT: usize = 500_000;
                     for _ in 0..COUNT {
@@ -247,7 +246,7 @@ impl Cpu {
             RegOp::Io(kind) => {
                 match self.io_manager.execute(kind, self.get_reg(src1), self.get_reg(src2)) {
                     IoAction::Halt => {
-                        self.state = EmuState::Paused;
+                        self.state = CpuExecutionState::Paused;
                         return true;
                     },
                     IoAction::StoreReg(val) => { self.set_reg(dst, val); },
@@ -303,17 +302,17 @@ impl Cpu {
 }
 
 #[derive(Default, Clone, Debug)]
-pub enum EmuState {
+pub enum CpuExecutionState {
     #[default]
     Paused,
     Running,
 }
 
-impl std::fmt::Display for EmuState {
+impl std::fmt::Display for CpuExecutionState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            EmuState::Paused => write!(f, "Paused"),
-            EmuState::Running => write!(f, "Running"),
+            CpuExecutionState::Paused => write!(f, "Paused"),
+            CpuExecutionState::Running => write!(f, "Running"),
         }
     }
 }
